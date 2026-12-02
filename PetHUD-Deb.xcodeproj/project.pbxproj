@@ -1,0 +1,334 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		10E87AA6916940585D41E4E5 = {
+			isa = PBXBuildFile;
+			fileRef = 183E21FF9200C08536A0F0F2;
+		};
+		619ECCE4782B7CBED16FED57 = {
+			isa = PBXBuildFile;
+			fileRef = 0190BCB6564CA8510CE4504E;
+		};
+		8A2A2C7D1B77F4FDE264E3A2 = {
+			isa = PBXBuildFile;
+			fileRef = D99C288C2436136EDA4DDCC1;
+		};
+		A7887E4C1E3B47A0101B580B = {
+			isa = PBXBuildFile;
+			fileRef = 3FB7FFD2905FCEBD6450E390;
+		};
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		0190BCB6564CA8510CE4504E = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.c.objc;
+			path = SceneDelegate.m;
+			sourceTree = "<group>";
+		};
+		183E21FF9200C08536A0F0F2 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.c.objc;
+			path = main.m;
+			sourceTree = "<group>";
+		};
+		3FB7FFD2905FCEBD6450E390 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.c.objc;
+			path = RootViewController.m;
+			sourceTree = "<group>";
+		};
+		408D60B2C32A0EA5FC7BB85C = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.json;
+			path = "luros-project.json";
+			sourceTree = "<group>";
+		};
+		6F766E948C4F895EF994290D = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.plist.xml;
+			path = Info.plist;
+			sourceTree = "<group>";
+		};
+		76669D8C18F71D6C10D56769 = {
+			isa = PBXFileReference;
+			explicitFileType = wrapper.application;
+			includeInIndex = 0;
+			path = PetHUD.app;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		BC22D44CD5CBBB11461FAD0A = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.plist.entitlements;
+			path = App.entitlements;
+			sourceTree = "<group>";
+		};
+		D99C288C2436136EDA4DDCC1 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.c.objc;
+			path = AppDelegate.m;
+			sourceTree = "<group>";
+		};
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		C31BB6E01C10FE8DEBEB6D7A = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		30A4016AD4CE1E350BA9617E = {
+			isa = PBXGroup;
+			children = (
+				D99C288C2436136EDA4DDCC1 /* AppDelegate.m */,
+				3FB7FFD2905FCEBD6450E390 /* RootViewController.m */,
+				0190BCB6564CA8510CE4504E /* SceneDelegate.m */,
+				183E21FF9200C08536A0F0F2 /* main.m */,
+			);
+			path = Sources;
+			sourceTree = "<group>";
+		};
+		88E651716BDB27413D76B7F6 = {
+			isa = PBXGroup;
+			children = (
+				76669D8C18F71D6C10D56769 /* PetHUD.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		8ECDA3710679B440BB222483 = {
+			isa = PBXGroup;
+			children = (
+				BC22D44CD5CBBB11461FAD0A /* App.entitlements */,
+			);
+			path = Packaging;
+			sourceTree = "<group>";
+		};
+		946A5C59B33569D982A2E31A = {
+			isa = PBXGroup;
+			children = (
+				8ECDA3710679B440BB222483 /* Packaging */,
+				CFC7C1252FDF536E461309A9 /* Resources */,
+				30A4016AD4CE1E350BA9617E /* Sources */,
+				408D60B2C32A0EA5FC7BB85C /* luros-project.json */,
+				88E651716BDB27413D76B7F6 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		CFC7C1252FDF536E461309A9 = {
+			isa = PBXGroup;
+			children = (
+				6F766E948C4F895EF994290D /* Info.plist */,
+			);
+			path = Resources;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		AD3FCAC445D24FB2615E6475 = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 5967E368951CE7F343A24A54;
+			buildPhases = (
+				B88319D7D77CCC008B1DD2D7,
+	C31BB6E01C10FE8DEBEB6D7A,
+	75D3F1EC42AFADA3EE030A52,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = PetHUD;
+			productName = PetHUD;
+			productReference = 76669D8C18F71D6C10D56769;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		DBB986134D29D4D7F16A69FA = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+	LastUpgradeCheck = 1540;
+	TargetAttributes = {
+		AD3FCAC445D24FB2615E6475 = {
+			CreatedOnToolsVersion = 15.0;
+		};
+	};
+			};
+			buildConfigurationList = A3C5CD1595B790EDE5C971F0;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = 946A5C59B33569D982A2E31A;
+			productRefGroup = 88E651716BDB27413D76B7F6;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				AD3FCAC445D24FB2615E6475,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		75D3F1EC42AFADA3EE030A52 = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		B88319D7D77CCC008B1DD2D7 = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				8A2A2C7D1B77F4FDE264E3A2,
+				A7887E4C1E3B47A0101B580B,
+				619ECCE4782B7CBED16FED57,
+				10E87AA6916940585D41E4E5,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		1CF7866EC9EACD900E95AFA7 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CODE_SIGN_ENTITLEMENTS = Packaging/App.entitlements;
+				FRAMEWORK_SEARCH_PATHS = ( "$(inherited)" );
+				HEADER_SEARCH_PATHS = ( "$(inherited)", "$(SRCROOT)/Sources" );
+				INFOPLIST_FILE = Resources/Info.plist;
+				LIBRARY_SEARCH_PATHS = ( "$(inherited)" );
+				OTHER_LDFLAGS = ( "$(inherited)", "-framework", Foundation, "-framework", UIKit );
+				PRODUCT_BUNDLE_IDENTIFIER = com.demo.pethud;
+				PRODUCT_NAME = PetHUD;
+				SKIP_INSTALL = NO;
+			};
+			name = Debug;
+		};
+		3B64E14883F0718E14CED663 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ARCHS = ( arm64, arm64e );
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CODE_SIGNING_ALLOWED = NO;
+				"CODE_SIGNING_ALLOWED[sdk=iphonesimulator*]" = YES;
+				CODE_SIGNING_REQUIRED = NO;
+				"CODE_SIGNING_REQUIRED[sdk=iphonesimulator*]" = YES;
+				CODE_SIGN_IDENTITY = "";
+				"CODE_SIGN_IDENTITY[sdk=iphonesimulator*]" = "-";
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = ( "LUROS_BUILD_ID=\"xcode\"", "LUROS_PACKAGE_ID=\"com.demo.pethud\"", "LUROS_VERSION=\"0.0.1\"", "LUROS_BOOTSTRAP_ROOTHIDE=1", "LUROS_CONFIGURATION_DEBUG=1", "DEBUG=1" );
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		714D47F5F4D312464F38DC8F = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CODE_SIGN_ENTITLEMENTS = Packaging/App.entitlements;
+				FRAMEWORK_SEARCH_PATHS = ( "$(inherited)" );
+				HEADER_SEARCH_PATHS = ( "$(inherited)", "$(SRCROOT)/Sources" );
+				INFOPLIST_FILE = Resources/Info.plist;
+				LIBRARY_SEARCH_PATHS = ( "$(inherited)" );
+				OTHER_LDFLAGS = ( "$(inherited)", "-framework", Foundation, "-framework", UIKit );
+				PRODUCT_BUNDLE_IDENTIFIER = com.demo.pethud;
+				PRODUCT_NAME = PetHUD;
+				SKIP_INSTALL = NO;
+			};
+			name = Release;
+		};
+		882F83C4AA52E9644930C4AB = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ARCHS = ( arm64, arm64e );
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CODE_SIGNING_ALLOWED = NO;
+				"CODE_SIGNING_ALLOWED[sdk=iphonesimulator*]" = YES;
+				CODE_SIGNING_REQUIRED = NO;
+				"CODE_SIGNING_REQUIRED[sdk=iphonesimulator*]" = YES;
+				CODE_SIGN_IDENTITY = "";
+				"CODE_SIGN_IDENTITY[sdk=iphonesimulator*]" = "-";
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 2;
+				GCC_PREPROCESSOR_DEFINITIONS = ( "LUROS_BUILD_ID=\"xcode\"", "LUROS_PACKAGE_ID=\"com.demo.pethud\"", "LUROS_VERSION=\"0.0.1\"", "LUROS_BOOTSTRAP_ROOTHIDE=1", "LUROS_CONFIGURATION_RELEASE=1" );
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		5967E368951CE7F343A24A54 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				1CF7866EC9EACD900E95AFA7,
+				714D47F5F4D312464F38DC8F,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A3C5CD1595B790EDE5C971F0 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				3B64E14883F0718E14CED663,
+				882F83C4AA52E9644930C4AB,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = DBB986134D29D4D7F16A69FA;
+}

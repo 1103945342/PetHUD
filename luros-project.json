@@ -1,0 +1,115 @@
+{
+  "schemaVersion": 1,
+  "projectID": "20477d9a-1063-40f9-ad4e-b8e1259f9a7a",
+  "kind": "app",
+  "template": {
+    "extensionID": "com.fluoxetine.luros.dev.app",
+    "templateID": "uikit-objc",
+    "version": "0.1.1",
+    "digest": "sha256:62539e4d0ff28d1b6c29ea4fc6ae311f742fca56983bddcd5509241ae8382728"
+  },
+  "environment": {
+    "toolchain": {
+      "id": "816a881e78152c102f019c8b",
+      "digest": "sha256:7ccd34fd3c7f8b0c204f43b3ad994bf96942f780e2c8480c52587a74b60c43d2"
+    },
+    "sdk": {
+      "id": "iphoneos17.4-8618351c",
+      "digest": "sha256:8618351cbc242b134f8f6a7585d7d689e29ab148be51f5fe24eb07c26cd67983"
+    }
+  },
+  "language": "objc",
+  "deploymentTarget": "16.0",
+  "architectures": {
+    "rootless": [
+      "arm64",
+      "arm64e"
+    ],
+    "roothide": [
+      "arm64e"
+    ]
+  },
+  "configurations": {
+    "Debug": {
+      "optimization": "0",
+      "debugInfo": true,
+      "defines": {
+        "DEBUG": "1"
+      }
+    },
+    "Release": {
+      "optimization": "2",
+      "debugInfo": true
+    }
+  },
+  "products": [
+    {
+      "id": "app",
+      "type": "app",
+      "name": "PetHUD",
+      "sources": [
+        "Sources/*.m"
+      ],
+      "headerSearchPaths": [
+        "Sources"
+      ],
+      "resources": [],
+      "infoPlist": "Resources/Info.plist",
+      "entitlements": "Packaging/App.entitlements",
+      "objcARC": true,
+      "frameworks": [
+        "Foundation",
+        "UIKit"
+      ]
+    }
+  ],
+  "build": {
+    "steps": [
+      {
+        "type": "compile",
+        "product": "app"
+      },
+      {
+        "type": "link",
+        "product": "app"
+      },
+      {
+        "type": "bundle-resources",
+        "product": "app"
+      },
+      {
+        "type": "lipo",
+        "product": "app"
+      },
+      {
+        "type": "dsym",
+        "product": "app"
+      },
+      {
+        "type": "strip",
+        "product": "app",
+        "style": "non-global"
+      },
+      {
+        "type": "sign",
+        "product": "app",
+        "identity": "adhoc"
+      }
+    ]
+  },
+  "package": {
+    "id": "com.demo.pethud",
+    "name": "宠物浮窗 Demo",
+    "version": "0.0.1",
+    "description": "在主屏幕和其他 App 上方显示可触摸穿透的多帧像素猫，可调节大小、位置和速度。",
+    "icon": "https://1103945342.github.io/Luros/icons/com.fluoxetine.luros.dev.app.png",
+    "author": "Luros User",
+    "section": "Applications",
+    "layout": [
+      {
+        "path": "/Applications/PetHUD.app",
+        "product": "app"
+      }
+    ]
+  }
+}
