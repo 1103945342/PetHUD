@@ -23,6 +23,10 @@
 			isa = PBXBuildFile;
 			fileRef = 3FB7FFD2905FCEBD6450E390;
 		};
+		B20000000000000000000001 /* PHCat.m */ = { isa = PBXBuildFile; fileRef = B10000000000000000000001; };
+		B20000000000000000000002 /* PHControl.m */ = { isa = PBXBuildFile; fileRef = B10000000000000000000002; };
+		B20000000000000000000003 /* PHOverlay.m */ = { isa = PBXBuildFile; fileRef = B10000000000000000000003; };
+		B20000000000000000000004 /* PHSession.m */ = { isa = PBXBuildFile; fileRef = B10000000000000000000004; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -75,6 +79,13 @@
 			path = AppDelegate.m;
 			sourceTree = "<group>";
 		};
+		B10000000000000000000001 /* PHCat.m */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = PHCat.m; sourceTree = "<group>"; };
+		B10000000000000000000002 /* PHControl.m */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = PHControl.m; sourceTree = "<group>"; };
+		B10000000000000000000003 /* PHOverlay.m */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = PHOverlay.m; sourceTree = "<group>"; };
+		B10000000000000000000004 /* PHSession.m */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = PHSession.m; sourceTree = "<group>"; };
+		B10000000000000000000005 /* PHCat.h */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = PHCat.h; sourceTree = "<group>"; };
+		B10000000000000000000006 /* PHControl.h */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = PHControl.h; sourceTree = "<group>"; };
+		B10000000000000000000007 /* PHSession.h */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = PHSession.h; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -94,6 +105,13 @@
 				D99C288C2436136EDA4DDCC1 /* AppDelegate.m */,
 				3FB7FFD2905FCEBD6450E390 /* RootViewController.m */,
 				0190BCB6564CA8510CE4504E /* SceneDelegate.m */,
+				B10000000000000000000005 /* PHCat.h */,
+				B10000000000000000000001 /* PHCat.m */,
+				B10000000000000000000006 /* PHControl.h */,
+				B10000000000000000000002 /* PHControl.m */,
+				B10000000000000000000003 /* PHOverlay.m */,
+				B10000000000000000000007 /* PHSession.h */,
+				B10000000000000000000004 /* PHSession.m */,
 				183E21FF9200C08536A0F0F2 /* main.m */,
 			);
 			path = Sources;
@@ -205,6 +223,10 @@
 				A7887E4C1E3B47A0101B580B,
 				619ECCE4782B7CBED16FED57,
 				10E87AA6916940585D41E4E5,
+				B20000000000000000000001 /* PHCat.m */,
+				B20000000000000000000002 /* PHControl.m */,
+				B20000000000000000000003 /* PHOverlay.m */,
+				B20000000000000000000004 /* PHSession.m */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -220,7 +242,7 @@
 				HEADER_SEARCH_PATHS = ( "$(inherited)", "$(SRCROOT)/Sources" );
 				INFOPLIST_FILE = Resources/Info.plist;
 				LIBRARY_SEARCH_PATHS = ( "$(inherited)" );
-				OTHER_LDFLAGS = ( "$(inherited)", "-framework", Foundation, "-framework", UIKit );
+				OTHER_LDFLAGS = ( "$(inherited)", "-framework", Foundation, "-framework", UIKit, "-framework", CoreGraphics, "-framework", QuartzCore );
 				PRODUCT_BUNDLE_IDENTIFIER = com.demo.pethud;
 				PRODUCT_NAME = PetHUD;
 				SKIP_INSTALL = NO;
@@ -269,7 +291,7 @@
 				HEADER_SEARCH_PATHS = ( "$(inherited)", "$(SRCROOT)/Sources" );
 				INFOPLIST_FILE = Resources/Info.plist;
 				LIBRARY_SEARCH_PATHS = ( "$(inherited)" );
-				OTHER_LDFLAGS = ( "$(inherited)", "-framework", Foundation, "-framework", UIKit );
+				OTHER_LDFLAGS = ( "$(inherited)", "-framework", Foundation, "-framework", UIKit, "-framework", CoreGraphics, "-framework", QuartzCore );
 				PRODUCT_BUNDLE_IDENTIFIER = com.demo.pethud;
 				PRODUCT_NAME = PetHUD;
 				SKIP_INSTALL = NO;

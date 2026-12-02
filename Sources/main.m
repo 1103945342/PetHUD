@@ -9,6 +9,9 @@
 // main, so a live scene is left alone.
 #import <UIKit/UIKit.h>
 #import "AppDelegate.h"
+#import "PHSession.h"
+#import <stdio.h>
+#import <string.h>
 
 static void RemoveSavedSceneState(void) {
     NSString *bundleIdentifier = NSBundle.mainBundle.bundleIdentifier;
@@ -31,6 +34,19 @@ static void RemoveSavedSceneState(void) {
 
 int main(int argc, char *argv[]) {
     @autoreleasepool {
+        if (argc == 2 && strcmp(argv[1], "--hud") == 0) return PHRunHUD();
+        if (argc == 2 && strcmp(argv[1], "--hud-status") == 0) {
+            PHReport r = {0};
+            if (!PHRequest(PHQuery, PHDefaultSettings(), &r)) {
+                puts("{\"running\":false}");
+                return 1;
+            }
+            printf("{\"running\":%s,\"pid\":%d,\"context\":%u,\"size\":%.0f,\"x\":%.3f,\"y\":%.3f,\"fps\":%.0f,"
+                   "\"frame\":[%.1f,%.1f,%.1f,%.1f],\"canvas\":[%.1f,%.1f],\"frames\":%u}\n",
+                   r.contextID ? "true" : "false", r.pid, r.contextID, r.settings.size, r.settings.x, r.settings.y,
+                   r.settings.fps, r.left, r.top, r.width, r.height, r.canvasWidth, r.canvasHeight, r.frames);
+            return r.contextID ? 0 : 1;
+        }
         RemoveSavedSceneState();
         return UIApplicationMain(argc, argv, nil, NSStringFromClass(AppDelegate.class));
     }

@@ -1,0 +1,27 @@
+// SPDX-License-Identifier: MIT
+#import <Foundation/Foundation.h>
+
+typedef struct {
+    double size;  // 32...144 points
+    double x, y;  // 0...1 within the available travel on each axis
+    double fps;   // 4...16, integer
+} PHSettings;
+
+FOUNDATION_EXPORT PHSettings PHDefaultSettings(void);
+typedef NS_ENUM(NSInteger, PHState) {
+    PHStateStopped, PHStateStarting, PHStateRunning, PHStateStopping, PHStateError
+};
+FOUNDATION_EXPORT NSNotificationName const PHControlDidChangeNotification;
+
+// UI-facing API: main thread only. Refresh queries the helper asynchronously.
+@interface PHControl : NSObject
+@property (class, nonatomic, readonly) PHControl *shared;
+@property (nonatomic, readonly) PHState state;
+@property (nonatomic, readonly, copy) NSString *statusText;
+@property (nonatomic, readonly) PHSettings settings;
+- (void)start;
+- (void)stop;
+- (void)restart;
+- (void)refresh;
+- (void)applySettings:(PHSettings)settings;
+@end
