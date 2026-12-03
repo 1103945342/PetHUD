@@ -254,30 +254,14 @@ static CGImageRef MakeFrame(PHMood mood, unsigned i) CF_RETURNS_RETAINED {
     return image;
 }
 
-// A paw with a rounded outline, finger lines and a pad, gripping the edge.
-static void DrawGrip(CGContextRef ctx, int x, int y) {
-    PixelRect(ctx, Outline, x+1, y, 8, 1);
-    PixelRect(ctx, Outline, x, y+1, 10, 3);
-    PixelRect(ctx, Outline, x+1, y+4, 8, 1);
-    PixelRect(ctx, Ginger, x+1, y+1, 8, 3);
-    PixelRect(ctx, Rose, x+2, y+2, 6, 1);
-    PixelRect(ctx, Outline, x+3, y+1, 1, 1);
-    PixelRect(ctx, Outline, x+6, y+1, 1, 1);
-}
-
-static NSUInteger FrameCount(PHMood mood);
-
-// The whole cat stands at an angle against the edge and grips it with both
-// front paws; the body leans out of the screen behind the paws.
+// Half a head peeking in from the edge, drawn at 2× so the visible half of the
+// face still reads. The outer half stays off screen and nothing else is drawn.
 static CGImageRef MakePeekFrame(PHMood mood, unsigned i, BOOL left) CF_RETURNS_RETAINED {
-    CGImageRef cat = MakeFrame(mood, i % FrameCount(mood));
-    if (!cat) return NULL;
-
     CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
     CGContextRef ctx = CGBitmapContextCreate(NULL, 32, 32, 8, 32*4, space,
                               kCGImageAlphaPremultipliedLast | kCGBitmapByteOrder32Big);
     CGColorSpaceRelease(space);
-    if (!ctx) { CGImageRelease(cat); return NULL; }
+    if (!ctx) return NULL;
     CGContextClearRect(ctx, CGRectMake(0, 0, 32, 32));
     CGContextTranslateCTM(ctx, 0, 32);
     CGContextScaleCTM(ctx, 1, -1);
@@ -287,18 +271,51 @@ static CGImageRef MakePeekFrame(PHMood mood, unsigned i, BOOL left) CF_RETURNS_R
         CGContextScaleCTM(ctx, -1, 1);
     }
 
-    // Lean the cat toward the edge: head up and inward, body behind the paws.
-    CGContextSaveGState(ctx);
-    CGContextTranslateCTM(ctx, 17, 18);
-    CGContextRotateCTM(ctx, left ? 0.44 : -0.44);
-    CGContextScaleCTM(ctx, 0.86, -0.86);
-    CGContextTranslateCTM(ctx, -16, -16);
-    CGContextDrawImage(ctx, CGRectMake(0, 0, 32, 32), cat);
-    CGContextRestoreGState(ctx);
-    CGImageRelease(cat);
+    int top = 5, eyeDX = 0, eyeDY = 0;
+    EyeStyle eyes = EyeOpen;
+    switch (mood) {
+        case PHMoodIdle:     if (i % 8 == 2) eyes = EyeBlink; break;
+        case PHMoodThinking: eyeDX = 1; break;
+        case PHMoodTyping:   eyeDY = 1; break;
+        case PHMoodHappy:    eyes = EyeHappy; break;
+        case PHMoodSad:      eyes = EyeSad; top = 6; break;
+        case PHMoodSleeping: eyes = EyeClosed; break;
+        default: break;
+    }
 
-    DrawGrip(ctx, 0, 13);
-    DrawGrip(ctx, 3, 20);
+    // Twice the normal head, shifted so a little more than half stays outside.
+    CGContextSaveGState(ctx);
+    CGContextTranslateCTM(ctx, -24, -7);
+    CGContextScaleCTM(ctx, 2, 2);
+    DrawMask(ctx, mood == PHMoodSad ? headDroop : headUpright, 13, 5, top);
+    DrawEyes(ctx, eyes, top, eyeDX, eyeDY);
+    DrawMouth(ctx, mood, top);
+    if (mood != PHMoodSad) {
+        PixelRect(ctx, Outline, 3, top+9, 4, 1);
+        PixelRect(ctx, Outline, 20, top+9, 4, 1);
+    }
+    switch (mood) {
+        case PHMoodThinking: {
+            int count = 1 + (int)(i / 2);
+            for (int k = 0; k < count; k++) {
+                PixelRect(ctx, Cream, 23 + k, 8 - k*3, 2, 2);
+                PixelRect(ctx, Outline, 23 + k, 9 - k*3, 1, 1);
+            }
+            break;
+        }
+        case PHMoodHappy:
+            if (i >= 2) DrawStar(ctx, 21, 0);
+            break;
+        case PHMoodSad:
+            if (top + 9 + (int)i < 30) PixelRect(ctx, Tear, 17, top + 9 + (int)i, 1, 2);
+            break;
+        case PHMoodSleeping:
+            DrawZ(ctx, 20, 5 - (int)(i % 4));
+            break;
+        default:
+            break;
+    }
+    CGContextRestoreGState(ctx);
 
     CGImageRef image = CGBitmapContextCreateImage(ctx);
     CGContextRelease(ctx);

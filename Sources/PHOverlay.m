@@ -263,6 +263,7 @@ static PHGeometry PetGeometry(PHSettings s, UIInterfaceOrientation orientation) 
     PHMood mood = (PHMood)(NSInteger)_settings.action;
     BOOL peek = _settings.edge > 0.5;
     BOOL peekLeft = _settings.edge < 1.5;
+    _cat.opacity = peek ? 0.8f : 1.0f;   // tucked away it sits a little softer
     if (_animatedFPS != _settings.fps || _staticPose != reduce || _animatedMood != mood ||
         _peeking != peek || _peekLeft != peekLeft) {
         _animatedFPS = _settings.fps;
