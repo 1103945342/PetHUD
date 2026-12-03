@@ -44,6 +44,17 @@ static BOOL PHInvokeClassBOOL(Class cls, NSString *name, BOOL value) {
     return YES;
 }
 
+static BOOL PHInvokeObject(id object, NSString *name) {
+    SEL sel = NSSelectorFromString(name);
+    if (![object respondsToSelector:sel]) return NO;
+    NSMethodSignature *signature = [object methodSignatureForSelector:sel];
+    NSInvocation *invocation = [NSInvocation invocationWithMethodSignature:signature];
+    invocation.target = object;
+    invocation.selector = sel;
+    [invocation invoke];
+    return YES;
+}
+
 static BOOL PHInvokeObjectBOOL(id object, NSString *name, BOOL value) {
     SEL sel = NSSelectorFromString(name);
     if (![object respondsToSelector:sel]) return NO;
@@ -212,7 +223,7 @@ void PHSetWindowDiagnostic(NSString *text) { preparationDiagnostic = text; }
     BOOL placed = [self placeInFrame:[self screenRectForFixed:fixedFrame] rotation:0];
     unsigned context = [_window _contextId];
     if (!context && [_window respondsToSelector:NSSelectorFromString(@"_orderFrontWithoutMakingKey")]) {
-        [_window performSelector:NSSelectorFromString(@"_orderFrontWithoutMakingKey")];
+        PHInvokeObject(_window, @"_orderFrontWithoutMakingKey");
         [CATransaction flush];
         context = [_window _contextId];
     }

@@ -5,6 +5,7 @@ typedef struct {
     double size;  // 32...144 points
     double x, y;  // 0...1 within the available travel on each axis
     double fps;   // 4...16, integer
+    double action; // PHMood, 0...5
 } PHSettings;
 
 FOUNDATION_EXPORT PHSettings PHDefaultSettings(void);

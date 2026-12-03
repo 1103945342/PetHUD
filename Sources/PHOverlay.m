@@ -105,6 +105,7 @@ static PHGeometry PetGeometry(PHSettings s, UIInterfaceOrientation orientation) 
     BOOL _touchActive, _touchMoved;
     CGPoint _touchStart;
     NSTimeInterval _touchBegan;
+    PHMood _animatedMood;
     double _animatedFPS;
 }
 
@@ -250,10 +251,12 @@ static PHGeometry PetGeometry(PHSettings s, UIInterfaceOrientation orientation) 
         _cat.frame = g.pet;
     }
     BOOL reduce = UIAccessibilityIsReduceMotionEnabled();
-    if (_animatedFPS != _settings.fps || _staticPose != reduce) {
+    PHMood mood = (PHMood)(NSInteger)_settings.action;
+    if (_animatedFPS != _settings.fps || _staticPose != reduce || _animatedMood != mood) {
         _animatedFPS = _settings.fps;
         _staticPose = reduce;
-        PHAnimateCat(_cat, _animatedFPS, reduce);
+        _animatedMood = mood;
+        PHAnimateCat(_cat, mood, _animatedFPS, reduce);
     }
     [CATransaction commit];
     unsigned currentID = self.contextID;
