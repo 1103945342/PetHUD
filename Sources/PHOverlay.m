@@ -114,6 +114,7 @@ static PHGeometry PetGeometry(PHSettings s, UIInterfaceOrientation orientation) 
     BOOL _observingAppearance;
     BOOL _peeking, _peekLeft;
     double _animatedFPS;
+    size_t _animatedPixels;
 }
 
 - (unsigned)contextID {
@@ -281,8 +282,10 @@ static PHGeometry PetGeometry(PHSettings s, UIInterfaceOrientation orientation) 
     PHMood mood = _agentState ? (PHMood)(_agentState - 1) : (PHMood)(NSInteger)_settings.action;
     BOOL peek = _settings.edge > 0.5;
     BOOL peekLeft = _settings.edge < 1.5;
+    size_t pixels = PHSpritePixelSide(_cat);
     if (_animatedFPS != _settings.fps || _staticPose != reduce || _animatedMood != mood ||
-        _animatedCharacter != _character || _peeking != peek || _peekLeft != peekLeft) {
+        _animatedCharacter != _character || _peeking != peek || _peekLeft != peekLeft || _animatedPixels != pixels) {
+        _animatedPixels = pixels;
         _animatedFPS = _settings.fps;
         _staticPose = reduce;
         _animatedMood = mood;

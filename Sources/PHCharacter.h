@@ -16,5 +16,8 @@ FOUNDATION_EXPORT void PHDrawWorkCue(CGContextRef ctx, PHMood mood, unsigned fra
 FOUNDATION_EXPORT void PHDrawPeekWorkMark(CGContextRef ctx, PHMood mood, unsigned frame, int x, int y);
 // Every pose uses the same transparent 32 by 32 canvas, including the edge poses.
 FOUNDATION_EXPORT NSArray *PHCharacterFrames(PHCharacter character, PHMood mood, PHCharacterEdge edge);
+FOUNDATION_EXPORT size_t PHSpritePixelSide(CALayer *layer);
+FOUNDATION_EXPORT NSArray *PHDisplayFrames(PHCharacter character, PHMood mood, PHCharacterEdge edge,
+                                           size_t pixelSide, BOOL still);
 FOUNDATION_EXPORT void PHAnimateCharacter(CALayer *layer, PHCharacter character, PHMood mood,
                                           double fps, BOOL reduceMotion, PHCharacterEdge edge);

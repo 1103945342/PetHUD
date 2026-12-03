@@ -102,7 +102,7 @@
   "package": {
     "id": "com.demo.pethud",
     "name": "宠物浮窗 Demo",
-    "version": "0.0.6",
+    "version": "0.0.7",
     "description": "用四款像素角色显示 Agent 的工具调用、等待、重试和任务结果，贴边时保留原比例的半张脸。",
     "icon": "https://1103945342.github.io/Luros/icons/com.fluoxetine.luros.dev.app.png",
     "author": "Luros User",

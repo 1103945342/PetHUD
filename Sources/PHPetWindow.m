@@ -276,7 +276,11 @@ void PHSetWindowDiagnostic(NSString *text) { preparationDiagnostic = text; }
 
 - (BOOL)placeInFrame:(CGRect)screenRect rotation:(CGFloat)rotation {
     if (!_window || CGRectIsEmpty(screenRect) || !isfinite(screenRect.origin.x) || !isfinite(screenRect.origin.y)) return NO;
-    CGRect frame = screenRect;
+    CGFloat scale = (_window.screen ?: UIScreen.mainScreen).scale;
+    if (!isfinite(scale) || scale <= 0) return NO;
+    CGRect frame = CGRectMake(round(screenRect.origin.x*scale)/scale, round(screenRect.origin.y*scale)/scale,
+                              round(screenRect.size.width*scale)/scale, round(screenRect.size.height*scale)/scale);
+    _art.contentsScale = _cat.contentsScale = scale;
     if (!CGRectEqualToRect(_window.frame, frame)) _window.frame = frame;
     CGRect actual = _window.frame;
     if (!CGRectIsEmpty(actual) && (fabs(CGRectGetWidth(actual)-frame.size.width)>1 || fabs(CGRectGetHeight(actual)-frame.size.height)>1 ||
@@ -302,7 +306,14 @@ void PHSetWindowDiagnostic(NSString *text) { preparationDiagnostic = text; }
     [CATransaction commit];
     if (!UIAccessibilityIsReduceMotionEnabled()) {
         CAKeyframeAnimation *bounce = [CAKeyframeAnimation animationWithKeyPath:@"transform.translation.y"];
-        bounce.values = @[@0, @(-_cat.bounds.size.height*.10), @0];
+        CGFloat scale = _cat.contentsScale;
+        NSMutableArray<NSNumber *> *offsets = [NSMutableArray arrayWithCapacity:19];
+        for (int i = 0; i <= 18; i++) {
+            CGFloat pixels = round(_cat.bounds.size.height * .10 * scale * sin(M_PI * i / 18.));
+            [offsets addObject:@(-pixels / scale)];
+        }
+        bounce.values = offsets;
+        bounce.calculationMode = kCAAnimationDiscrete;
         bounce.duration = .30;
         [_cat addAnimation:bounce forKey:@"pet.greeting"];
     }

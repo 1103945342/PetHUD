@@ -104,7 +104,7 @@ static void PHSetLabelText(UILabel *label, NSString *text) {
 
 @property (nonatomic) double previewFPS;
 @property (nonatomic) BOOL previewReduceMotion;
-@property (nonatomic) CGFloat previewSide;
+@property (nonatomic) size_t previewPixels;
 @property (nonatomic) NSInteger previewMood;
 @end
 
@@ -119,7 +119,7 @@ static void PHSetLabelText(UILabel *label, NSString *text) {
     self.view.backgroundColor = UIColor.systemBackgroundColor;
     self.control = PHControl.shared;
     self.previewFPS = -1;
-    self.previewSide = -1;
+    self.previewPixels = 0;
     self.previewMood = -1;
 
     [self buildInterface];
@@ -745,22 +745,24 @@ static void PHSetLabelText(UILabel *label, NSString *text) {
         return;
     }
 
+    UIWindow *window = self.previewBox.window;
+    CGFloat scale = (window.screen ?: UIScreen.mainScreen).scale;
     CGFloat available = MIN(CGRectGetWidth(bounds), CGRectGetHeight(bounds)) - 16;
-    CGFloat side = MIN((CGFloat)lroundf(self.sizeSlider.value), available);
-    side = MAX(side, 16);
-    CGPoint center = CGPointMake(CGRectGetMidX(bounds), CGRectGetMidY(bounds));
-
-    if (fabs(side - self.previewSide) < 0.5 &&
-        CGPointEqualToPoint(center, self.catLayer.position)) {
-        return;
-    }
-    self.previewSide = side;
+    if (scale <= 0 || available < 1) return;
+    CGFloat side = round(MIN((CGFloat)lroundf(self.sizeSlider.value), available) * scale) / scale;
+    CGPoint origin = CGPointMake(CGRectGetMidX(bounds) - side/2, CGRectGetMidY(bounds) - side/2);
+    if (window) origin = [self.previewBox convertPoint:origin toView:window];
+    origin = CGPointMake(round(origin.x * scale) / scale, round(origin.y * scale) / scale);
+    if (window) origin = [self.previewBox convertPoint:origin fromView:window];
+    CGRect frame = (CGRect){origin, {side, side}};
+    if (CGRectEqualToRect(frame, self.catLayer.frame) && self.catLayer.contentsScale == scale) return;
 
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
-    self.catLayer.bounds = CGRectMake(0, 0, side, side);
-    self.catLayer.position = center;
+    self.catLayer.contentsScale = scale;
+    self.catLayer.frame = frame;
     [CATransaction commit];
+    [self animatePreviewForce:NO];
 }
 
 - (void)animatePreviewForce:(BOOL)force {
@@ -773,10 +775,12 @@ static void PHSetLabelText(UILabel *label, NSString *text) {
     PHCharacter character = self.control.character;
     PHCharacterEdge edge = (PHCharacterEdge)(NSInteger)self.control.settings.edge;
     NSInteger signature = (character * PHMoodCount + mood) * 3 + edge;
+    size_t pixels = PHSpritePixelSide(self.catLayer);
     if (!force && fabs(fps - self.previewFPS) < 0.5 && reduceMotion == self.previewReduceMotion &&
-        signature == self.previewMood) {
+        signature == self.previewMood && pixels == self.previewPixels) {
         return;
     }
+    self.previewPixels = pixels;
     self.previewFPS = fps;
     self.previewReduceMotion = reduceMotion;
     self.previewMood = signature;

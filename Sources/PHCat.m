@@ -453,7 +453,7 @@ CALayer *PHNewCatLayer(void) {
 void PHAnimateCharacter(CALayer *layer, PHCharacter character, PHMood mood, double fps,
                         BOOL reduceMotion, PHCharacterEdge edge) {
     if (!layer) return;
-    NSArray *frames = PHCharacterFrames(character, mood, edge);
+    NSArray *frames = PHDisplayFrames(character, mood, edge, PHSpritePixelSide(layer), reduceMotion);
     if (!frames.count) return;
     [CATransaction begin];
     [CATransaction setDisableActions:YES];

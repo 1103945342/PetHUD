@@ -1,6 +1,81 @@
 // SPDX-License-Identifier: MIT
 #import "PHCharacter.h"
 #import <CoreGraphics/CoreGraphics.h>
+#import <math.h>
+#import <stdlib.h>
+#import <string.h>
+
+// Each destination sample is a copy of one premultiplied RGBA source pixel.
+// This also handles sizes such as 79 pt at 3x without a filtered second pass.
+static void PHReleasePixels(void *info, const void *bytes, size_t count) {
+    (void)info; (void)count; free((void *)bytes);
+}
+
+static CGImageRef PHCopyPixelFrame(CGImageRef src, size_t side, BOOL mirrored) CF_RETURNS_RETAINED {
+    if (!src || CGImageGetWidth(src) != 32 || CGImageGetHeight(src) != 32 ||
+        CGImageGetBitsPerPixel(src) != 32 || CGImageGetBitsPerComponent(src) != 8 ||
+        !side || side > 1024) return NULL;
+    if (side == 32) return CGImageRetain(src);
+    size_t stride = CGImageGetBytesPerRow(src);
+    CFDataRef data = CGDataProviderCopyData(CGImageGetDataProvider(src));
+    if (!data) return NULL;
+    if (stride < 128 || (size_t)CFDataGetLength(data) / 32 < stride) { CFRelease(data); return NULL; }
+    size_t length = side * side * 4;
+    uint8_t *out = malloc(length);
+    if (!out) { CFRelease(data); return NULL; }
+    const uint8_t *in = CFDataGetBytePtr(data);
+    uint8_t map[1024];
+    for (size_t x = 0; x < side; x++) map[x] = (uint8_t)((2*x+1)*32/(2*side));
+    size_t previous = SIZE_MAX;
+    for (size_t y = 0; y < side; y++) {
+        uint8_t *row = out + y*side*4;
+        size_t sy = map[y];
+        if (sy == previous) { memcpy(row, row-side*4, side*4); continue; }
+        previous = sy;
+        const uint8_t *sourceRow = in + sy*stride;
+        for (size_t x = 0; x < side; x++) {
+            size_t sx = mirrored ? 31-map[side-1-x] : map[x];
+            memcpy(row+x*4, sourceRow+sx*4, 4);
+        }
+    }
+    CFRelease(data);
+    CGDataProviderRef provider = CGDataProviderCreateWithData(NULL, out, length, PHReleasePixels);
+    if (!provider) { free(out); return NULL; }
+    CGImageRef image = CGImageCreate(side, side, 8, 32, side*4, CGImageGetColorSpace(src),
+        CGImageGetBitmapInfo(src), provider, NULL, false, CGImageGetRenderingIntent(src));
+    CGDataProviderRelease(provider);
+    return image;
+}
+
+size_t PHSpritePixelSide(CALayer *layer) {
+    CGFloat pixels = round(CGRectGetWidth(layer.bounds) * layer.contentsScale);
+    return isfinite(pixels) && pixels >= 1 && pixels <= 1024 ? (size_t)pixels : 32;
+}
+
+NSArray *PHDisplayFrames(PHCharacter character, PHMood mood, PHCharacterEdge edge, size_t side, BOOL still) {
+    NSArray *source = PHCharacterFrames(character, mood, edge);
+    if (!source.count || side == 32 || side == 0 || side > 1024) return source;
+    static NSCache<NSString *, NSArray *> *cache;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        cache = [NSCache new];
+        cache.countLimit = 4;
+        cache.totalCostLimit = 12 * 1024 * 1024;
+    });
+    NSString *key = [NSString stringWithFormat:@"%ld:%ld:%ld:%zu:%d", (long)character, (long)mood, (long)edge, side, still];
+    NSArray *cached = [cache objectForKey:key];
+    if (cached) return cached;
+    NSUInteger count = still ? 1 : source.count;
+    NSMutableArray *result = [NSMutableArray arrayWithCapacity:count];
+    for (NSUInteger i = 0; i < count; i++) {
+        CGImageRef image = PHCopyPixelFrame((__bridge CGImageRef)source[i], side, edge == PHCharacterRight);
+        if (!image) return source;
+        [result addObject:CFBridgingRelease(image)];
+    }
+    NSArray *frames = result.copy;
+    [cache setObject:frames forKey:key cost:side*side*4*count];
+    return frames;
+}
 
 NSString *PHCharacterName(PHCharacter character) {
     switch (character) {
