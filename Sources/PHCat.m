@@ -162,6 +162,19 @@ static CGImageRef MakeFrame(PHMood mood, unsigned i) CF_RETURNS_RETAINED {
             tailX = 25; tailY = 20;
             break;
         }
+        case PHMoodToolUse:
+            eyeDX = 1; eyeDY = 1; top += i >= 3;
+            tailY += i >= 3;
+            break;
+        case PHMoodWaitingTool:
+            eyeDX = 1; eyes = i == 4 ? EyeBlink : EyeOpen;
+            break;
+        case PHMoodNeedsInput:
+            top -= i == 3 || i == 4;
+            break;
+        case PHMoodRetrying:
+            eyeDX = i >= 3; tailX += i % 3;
+            break;
         case PHMoodCount:
             break;
     }
@@ -215,6 +228,14 @@ static CGImageRef MakeFrame(PHMood mood, unsigned i) CF_RETURNS_RETAINED {
         PixelRect(ctx, Outline, 20, top+9, 4, 1);
     }
 
+    if (mood == PHMoodToolUse) {
+        int y = 16 + (i >= 3);
+        PHDrawWorkCue(ctx, mood, i, 19, y);
+        PixelRect(ctx, Outline, 16, y+7, 6, 3);
+        PixelRect(ctx, Cream, 17, y+7, 4, 2);
+    } else {
+        PHDrawWorkCue(ctx, mood, i, 22, 1);
+    }
     switch (mood) {
         case PHMoodThinking: {
             int count = 1 + (int)(i / 2);            // one thought grows to three
@@ -280,13 +301,18 @@ static CGImageRef MakePeekFrame(PHMood mood, unsigned i, BOOL left) CF_RETURNS_R
         case PHMoodHappy:    eyes = EyeHappy; break;
         case PHMoodSad:      eyes = EyeSad; top = 6; break;
         case PHMoodSleeping: eyes = EyeClosed; break;
+        case PHMoodToolUse: eyeDY = i >= 3; break;
+        case PHMoodWaitingTool: eyes = i == 4 ? EyeBlink : EyeOpen; break;
+        case PHMoodNeedsInput: eyeDY = (i == 3 || i == 4) ? -1 : 0; break;
+        case PHMoodRetrying: eyeDX = i >= 3; break;
         default: break;
     }
 
-    // Original head size, shifted so a little more than half stays outside.
+    // Keep the tucked face on the full cat's pixel grid.
     CGContextSaveGState(ctx);
     CGContextTranslateCTM(ctx, -12, 3);
     DrawMask(ctx, mood == PHMoodSad ? headDroop : headUpright, 13, 5, top);
+    PHDrawPeekWorkMark(ctx, mood, i, 14, top+3);
     DrawEyes(ctx, eyes, top, eyeDX, eyeDY);
     DrawMouth(ctx, mood, top);
     if (mood != PHMoodSad) {
@@ -352,7 +378,8 @@ NSUInteger PHFrameCountForMood(PHMood mood) {
         case PHMoodTyping: return 4;
         case PHMoodHappy: return 6;
         case PHMoodSad: return 6;
-        case PHMoodSleeping: return 6;
+        case PHMoodSleeping: case PHMoodToolUse: case PHMoodWaitingTool:
+        case PHMoodNeedsInput: case PHMoodRetrying: return 6;
         default: return 1;
     }
 }
@@ -374,15 +401,43 @@ NSArray *PHFramesForMood(PHMood mood) {
     return cache[mood];
 }
 
+// One table drives the command vocabulary, the displayed status and the manual menu.
+static const struct {
+    const char *key;
+    NSString * __unsafe_unretained moodTitle;
+    NSString * __unsafe_unretained stateTitle;
+} stateNames[PHMoodCount] = {
+    [PHMoodIdle]        = {"idle", @"待机", @"空闲"},
+    [PHMoodThinking]    = {"thinking", @"思考中", @"思考中"},
+    [PHMoodTyping]      = {"responding", @"敲键盘", @"正在回复"},
+    [PHMoodHappy]       = {"completed", @"高兴", @"已完成"},
+    [PHMoodSad]         = {"failed", @"难过", @"任务失败"},
+    [PHMoodSleeping]    = {"sleeping", @"睡觉", @"休眠"},
+    [PHMoodToolUse]     = {"tool_use", @"使用工具", @"使用工具"},
+    [PHMoodWaitingTool] = {"waiting_tool", @"等待工具返回", @"等待工具返回"},
+    [PHMoodNeedsInput]  = {"needs_input", @"等你回应", @"等你回应"},
+    [PHMoodRetrying]    = {"retrying", @"正在重试", @"正在重试"}
+};
+
 NSString *PHMoodName(PHMood mood) {
-    switch (mood) {
-        case PHMoodThinking: return @"思考中";
-        case PHMoodTyping:   return @"敲键盘";
-        case PHMoodHappy:    return @"高兴";
-        case PHMoodSad:      return @"难过";
-        case PHMoodSleeping: return @"睡觉";
-        default:             return @"待机";
+    return stateNames[mood >= 0 && mood < PHMoodCount ? mood : PHMoodIdle].moodTitle;
+}
+
+NSString *PHAgentStateTitle(PHMood mood) {
+    return mood >= 0 && mood < PHMoodCount ? stateNames[mood].stateTitle : @"手动";
+}
+
+const char *PHAgentStateKey(PHMood mood) {
+    return mood >= 0 && mood < PHMoodCount ? stateNames[mood].key : NULL;
+}
+
+PHMood PHMoodForAgentState(const char *key) {
+    if (key) {
+        for (PHMood mood = PHMoodIdle; mood < PHMoodCount; mood++) {
+            if (strcmp(key, stateNames[mood].key) == 0) return mood;
+        }
     }
+    return PHMoodCount;
 }
 
 CALayer *PHNewCatLayer(void) {
@@ -409,6 +464,7 @@ void PHAnimateCharacter(CALayer *layer, PHCharacter character, PHMood mood, doub
         double rate = fps;
         if (mood == PHMoodTyping && edge == PHCharacterFree) rate *= 1.5;
         else if (mood == PHMoodSleeping) rate *= 0.55;
+        else if (mood == PHMoodWaitingTool || mood == PHMoodNeedsInput) rate *= 0.5;
         else if (mood == PHMoodThinking) rate *= 0.8;
         CAKeyframeAnimation *cycle = [CAKeyframeAnimation animationWithKeyPath:@"contents"];
         cycle.values = frames;

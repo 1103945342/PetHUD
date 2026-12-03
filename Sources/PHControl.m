@@ -97,6 +97,7 @@ static NSString *StartInstance(BOOL interactive, PHReport *report) {
 - (instancetype)init {
     if ((self = [super init])) {
         _settings = PHLoadSettings();
+        _agentMood = PHMoodCount;
         _character = PHLoadCharacter();
         NSNumber *savedMode = [NSUserDefaults.standardUserDefaults objectForKey:modeKey];
         _interactive = [savedMode isKindOfClass:NSNumber.class] ? savedMode.boolValue : YES;
@@ -112,7 +113,9 @@ static NSString *StartInstance(BOOL interactive, PHReport *report) {
 }
 
 - (void)show:(PHState)state text:(NSString *)text {
-    if (_state == state && [_statusText isEqualToString:text]) return;
+    BOOL resetAgent = state != PHStateRunning && _agentMood != PHMoodCount;
+    if (_state == state && [_statusText isEqualToString:text] && !resetAgent) return;
+    if (resetAgent) _agentMood = PHMoodCount;
     _state = state;
     _statusText = text.copy;
     [self changed];
@@ -133,11 +136,27 @@ static NSString *StartInstance(BOOL interactive, PHReport *report) {
 // Read from the live helper. Never turn a status refresh into a position write.
 - (void)acceptReport:(PHReport)report {
     PHSettings merged = PHMergeFields(_settings, report.settings, PHAllFields & ~_dirty);
-    if (PHChangedFields(_settings, merged)) {
+    PHMood reportedMood = report.agentState ? (PHMood)(report.agentState - 1) : PHMoodCount;
+    if (PHChangedFields(_settings, merged) || reportedMood != _agentMood) {
         _settings = merged;
+        _agentMood = reportedMood;
         [self changed];
     }
     [self show:PHStateRunning text:report.interactive ? @"运行中 · 互动窗口" : @"运行中 · 触摸穿透"];
+}
+
+- (void)clearAgentState {
+    if (_state != PHStateRunning) return;
+    NSUInteger ticket = _generation, revision = ++_settingsRevision;
+    dispatch_async(_io, ^{
+        PHReport report = {0};
+        BOOL ok = PHRequest(PHClearAgentState, PHDefaultSettings(), 0, &report);
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (ticket != self->_generation) return;
+            if (ok && revision == self->_settingsRevision) [self acceptReport:report];
+            else [self refresh];
+        });
+    });
 }
 
 - (void)execute:(PHCommand)command {

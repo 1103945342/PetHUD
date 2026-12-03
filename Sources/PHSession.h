@@ -2,7 +2,9 @@
 #import "PHControl.h"
 #import <stdint.h>
 
-typedef NS_ENUM(uint32_t, PHOperation) { PHQuery = 1, PHApply, PHStop };
+typedef NS_ENUM(uint32_t, PHOperation) {
+    PHQuery = 1, PHApply, PHStop, PHSetAgentState, PHClearAgentState
+};
 typedef NS_OPTIONS(uint32_t, PHFields) {
     PHSize = 1 << 0, PHHorizontal = 1 << 1, PHVertical = 1 << 2, PHRate = 1 << 3,
     PHAction = 1 << 4,
@@ -15,6 +17,8 @@ typedef struct {
     double left, top, width, height;   // cat rect in oriented screen points
     double canvasWidth, canvasHeight;
     uint32_t frames, interactive, taps, drags, dragging;
+    // Uses the former PHT2 tail padding when both endpoints negotiate it.
+    uint32_t agentState;  // 0 for manual, otherwise one plus the live PHMood
 } PHReport;
 typedef BOOL (^PHRequestHandler)(PHOperation, PHSettings, PHFields, PHReport *);
 

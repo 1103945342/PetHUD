@@ -339,13 +339,20 @@ static void PHSetLabelText(UILabel *label, NSString *text) {
     return (PHMood)value;
 }
 
+- (PHMood)displayedMood {
+    return self.control.agentMood == PHMoodCount ? [self selectedMood] : self.control.agentMood;
+}
+
 - (void)updateMoodButton {
     if (!self.moodButton) return;
     PHMood mood = [self selectedMood];
+    BOOL active = self.control.agentMood != PHMoodCount;
+    NSString *title = active ? [NSString stringWithFormat:@"Agent · %@", PHAgentStateTitle(self.control.agentMood)] : PHMoodName(mood);
     UIButtonConfiguration *config = self.moodButton.configuration;
-    if (![config.title isEqualToString:PHMoodName(mood)]) {
-        config.title = PHMoodName(mood);
+    if (![config.title isEqualToString:title]) {
+        config.title = title;
         self.moodButton.configuration = config;
+        self.moodButton.accessibilityValue = title;
     }
 
     __weak typeof(self) weakSelf = self;
@@ -360,7 +367,16 @@ static void PHSetLabelText(UILabel *label, NSString *text) {
         }
         [actions addObject:action];
     }
-    self.moodButton.menu = [UIMenu menuWithTitle:@"" children:actions];
+    if (active) {
+        UIAction *manual = [UIAction actionWithTitle:@"恢复手动动作" image:[UIImage systemImageNamed:@"arrow.uturn.backward"]
+                                         identifier:nil handler:^(__unused UIAction *item) {
+            [weakSelf.control clearAgentState];
+        }];
+        UIMenu *defaults = [UIMenu menuWithTitle:@"Agent 结束后的动作" children:actions];
+        self.moodButton.menu = [UIMenu menuWithTitle:@"" children:@[manual, defaults]];
+    } else {
+        self.moodButton.menu = [UIMenu menuWithTitle:@"" children:actions];
+    }
 }
 
 - (void)chooseMood:(PHMood)mood {
@@ -753,7 +769,7 @@ static void PHSetLabelText(UILabel *label, NSString *text) {
     }
     double fps = round(self.fpsSlider.value);
     BOOL reduceMotion = UIAccessibilityIsReduceMotionEnabled();
-    PHMood mood = [self selectedMood];
+    PHMood mood = [self displayedMood];
     PHCharacter character = self.control.character;
     PHCharacterEdge edge = (PHCharacterEdge)(NSInteger)self.control.settings.edge;
     NSInteger signature = (character * PHMoodCount + mood) * 3 + edge;
@@ -770,8 +786,10 @@ static void PHSetLabelText(UILabel *label, NSString *text) {
 - (void)updatePreviewAccessibility {
     int size = (int)lroundf(self.sizeSlider.value);
     int fps = (int)lroundf(self.fpsSlider.value);
+    NSString *display = self.control.agentMood == PHMoodCount ? PHMoodName([self selectedMood])
+                       : [NSString stringWithFormat:@"Agent，%@", PHAgentStateTitle(self.control.agentMood)];
     NSMutableString *value = [NSMutableString stringWithFormat:@"%@，%@，大小 %d 点，帧率 %d 帧每秒",
-                              PHCharacterName(self.control.character), PHMoodName([self selectedMood]), size, fps];
+                              PHCharacterName(self.control.character), display, size, fps];
     if (UIAccessibilityIsReduceMotionEnabled()) {
         [value appendString:@"，减弱动态效果已开启，显示静止画面"];
     }

@@ -8,6 +8,11 @@ typedef NS_ENUM(NSInteger, PHMood) {
     PHMoodHappy,
     PHMoodSad,
     PHMoodSleeping,
+    // Append new values: the original six are saved in user preferences.
+    PHMoodToolUse,
+    PHMoodWaitingTool,
+    PHMoodNeedsInput,
+    PHMoodRetrying,
     PHMoodCount
 };
 
@@ -21,3 +26,8 @@ FOUNDATION_EXPORT void PHAnimateCat(CALayer *layer, PHMood mood, double fps, BOO
 FOUNDATION_EXPORT NSArray *PHPeekFrames(PHMood mood, BOOL leftSide);
 FOUNDATION_EXPORT void PHAnimatePeek(CALayer *layer, PHMood mood, double fps, BOOL reduceMotion, BOOL leftSide);
 FOUNDATION_EXPORT NSString *PHMoodName(PHMood mood);
+// Agent keys are stable, non-localized event identifiers. An unknown key maps
+// to PHMoodCount, which also denotes manual display in the control panel.
+FOUNDATION_EXPORT const char *PHAgentStateKey(PHMood mood);
+FOUNDATION_EXPORT PHMood PHMoodForAgentState(const char *key);
+FOUNDATION_EXPORT NSString *PHAgentStateTitle(PHMood mood);

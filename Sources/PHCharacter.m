@@ -40,6 +40,76 @@ static void Stamp(CGContextRef c, const char *const *rows, int x, int y) {
     }
 }
 
+// Each prop has a distinct silhouette in frame zero for Reduce Motion. All
+// variants share a ten-pixel box and the wrench pivots about its lower grip.
+void PHDrawWorkCue(CGContextRef c, PHMood mood, unsigned f, int x, int y) {
+    static const char *const wrenchRaised[] = {
+        ".....##..#", "....#ec#.##", "....#me##e#", "....#mmemm#", "....##mmd#",
+        "...#eb###", "..#eb#", ".#eb#", "#bm#", ".##", NULL
+    };
+    static const char *const wrenchTurned[] = {
+        "...##.#", "..#ec#m#", "..#em#e#", "..#mmee#", "...#mm#",
+        "...#bd#", "..#eb#", ".#eb#", "#bm#", ".##", NULL
+    };
+    static const char *const glass[] = {
+        "#########", "#wwcccwc#", ".#eccce#", "..#ece#", "...#e#",
+        "..#ece#", ".#eccce#", "#wccccwc#", "#########", NULL
+    };
+    static const char *const question[] = {
+        ".######", "#wwwwww#", "#wc##cw#", "#wcwc#w#", "#www#ww#",
+        "#ww#www#", "#wwwwww#", "#ww#www#", ".#ww###", ".###", NULL
+    };
+    static const char *const retry[] = {
+        "...####", "..#gggg#", ".#gg##gg#", "#gg#..#gg#", "#gg#.#ggg#",
+        "#gg#..#gg#", ".#gg#..#g#", "..#gg###.#", "...#gggg#", "....####", NULL
+    };
+    switch (mood) {
+        case PHMoodToolUse:
+            Stamp(c, f % 6 < 3 ? wrenchRaised : wrenchTurned, x, y);
+            break;
+        case PHMoodWaitingTool: {
+            Stamp(c, glass, x, y);
+            unsigned phase = (f / 2) % 3;
+            if (phase == 0) Fill(c, 'o', x+2, y+2, 5, 1);
+            if (phase < 2) Fill(c, 'y', x+3, y+3, 3, 1);
+            Fill(c, 'o', x+4, y+4+(int)(f%3), 1, 1);
+            Fill(c, 'y', x+3-(int)phase, y+7, 3+(int)phase*2, 1);
+            break;
+        }
+        case PHMoodNeedsInput:
+            Stamp(c, question, x, y+(f%6 == 3 || f%6 == 4));
+            break;
+        case PHMoodRetrying: {
+            static const int glint[][2] = {{4,1},{7,2},{8,5},{5,8},{2,6},{1,3}};
+            Stamp(c, retry, x, y);
+            Fill(c, 'w', x+glint[f%6][0], y+glint[f%6][1], 1, 1);
+            break;
+        }
+        default: break;
+    }
+}
+
+// Ink the mark into the head's existing pixels so tucking never widens its silhouette.
+void PHDrawPeekWorkMark(CGContextRef c, PHMood mood, unsigned frame, int x, int y) {
+    static const char *const tool[]    = {"..#.#", "..###", ".#u#", "#u#", "##", NULL};
+    static const char *const waiting[] = {"#####", ".#y#", "..#", ".#y#", "#####", NULL};
+    static const char *const input[]   = {".###", ".#y#", "..#", "...", "..#", NULL};
+    static const char *const retry[]   = {".###", "#g.#", "#..##", "#...#", ".###", NULL};
+    const char *const *mark;
+    switch (mood) {
+        case PHMoodToolUse: mark = tool; break;
+        case PHMoodWaitingTool: mark = waiting; break;
+        case PHMoodNeedsInput: mark = input; break;
+        case PHMoodRetrying: mark = retry; break;
+        default: return;
+    }
+    CGContextSaveGState(c);
+    CGContextSetBlendMode(c, kCGBlendModeSourceAtop);
+    Stamp(c, mark, x, y);
+    if (frame >= 3) Fill(c, 'w', x+2, y+1, 1, 1);
+    CGContextRestoreGState(c);
+}
+
 // Lilac bob, swept fringe, a gold star barrette, and a sailor collar over a
 // pleated indigo dress. The two irises are drawn separately from the fringe.
 static const char *const girlHead[] = {
@@ -119,8 +189,13 @@ static void Eye(CGContextRef c, int x, int y, PHMood mood, unsigned frame, char 
         }
         return;
     }
-    if (mood == PHMoodThinking) x++;
-    if (mood == PHMoodTyping) y++;
+    if (mood == PHMoodWaitingTool && frame == 4) {
+        Fill(c, '#', x, y+1, 3, 1);
+        return;
+    }
+    if (mood == PHMoodThinking || mood == PHMoodToolUse || (mood == PHMoodRetrying && frame >= 3)) x++;
+    if (mood == PHMoodTyping || (mood == PHMoodToolUse && frame >= 3)) y++;
+    if (mood == PHMoodNeedsInput && (frame == 3 || frame == 4)) y--;
     Fill(c, '#', x, y, 3, 2);
     Fill(c, iris, x+1, y+2, 2, 1);
     Fill(c, 'w', x, y+1, 1, 1);
@@ -135,6 +210,10 @@ static void DrawGirl(CGContextRef c, PHMood mood, unsigned f, BOOL headOnly) {
     if (!headOnly && mood == PHMoodTyping) {
         Fill(c, '#', 10, 23+(int)(f%2), 4, 3); Fill(c, 's', 11, 24+(int)(f%2), 2, 1);
         Fill(c, '#', 18, 24-(int)(f%2), 4, 3); Fill(c, 's', 19, 25-(int)(f%2), 2, 1);
+    } else if (!headOnly && mood == PHMoodToolUse) {
+        int y = 13 + (f >= 3);
+        PHDrawWorkCue(c, mood, f, 20, y);
+        Fill(c, '#', 19, y+7, 5, 3); Fill(c, 's', 20, y+7, 3, 2);
     }
 }
 
@@ -149,6 +228,10 @@ static void DrawPony(CGContextRef c, PHMood mood, unsigned f, BOOL headOnly) {
     if (!headOnly && mood == PHMoodTyping) {
         int tip = 24+(int)(f % 2);
         Fill(c, '#', 21, tip-1, 4, 3); Fill(c, 'm', 22, tip, 2, 1);
+    } else if (!headOnly && mood == PHMoodToolUse) {
+        int y = 16 + (f >= 3);
+        PHDrawWorkCue(c, mood, f, 20, y);
+        Fill(c, '#', 20, y+6, 4, 3); Fill(c, 'm', 21, y+7, 2, 1);
     }
 }
 
@@ -159,6 +242,14 @@ static void DrawWhale(CGContextRef c, PHMood mood, unsigned f, BOOL headOnly) {
     Fill(c, 'p', 25, 19, 2, 1);
     Fill(c, 't', 27, 19, 2, 1); Fill(c, 't', 29, 18, 1, 1);
     if (!headOnly) {
+        if (mood == PHMoodToolUse) {
+            // Pivot the handle at the flipper tip, with the jaws clear of the eye.
+            CGContextSaveGState(c);
+            CGContextTranslateCTM(c, 19, 0);
+            CGContextScaleCTM(c, -1, 1);
+            PHDrawWorkCue(c, mood, f, 0, 15 + (f >= 3));
+            CGContextRestoreGState(c);
+        }
         Stamp(c, whaleFin, 12, 19+(int)(mood == PHMoodTyping ? (f%2)*2 : f/3 == 1));
         if (mood == PHMoodIdle || mood == PHMoodHappy) {
             int rise = (int)(f % 4);
@@ -217,8 +308,15 @@ static CGImageRef MakeCharacterFrame(PHCharacter character, PHMood mood, unsigne
         case PHCharacterWhale: DrawWhale(c, mood, f, tucked); break;
         default: break;
     }
+    if (tucked) {
+        static const int markX[] = {0, 17, 22, 21}, markY[] = {0, 5, 13, 10};
+        PHDrawPeekWorkMark(c, mood, f, markX[character], markY[character]);
+    }
     CGContextRestoreGState(c);
-    if (!tucked) DrawMoodCue(c, mood, f);
+    if (!tucked) {
+        DrawMoodCue(c, mood, f);
+        if (mood != PHMoodToolUse) PHDrawWorkCue(c, mood, f, 1, 1);
+    }
     CGImageRef result = CGBitmapContextCreateImage(c);
     CGContextRelease(c);
     return result;

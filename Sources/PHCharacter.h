@@ -11,6 +11,9 @@ typedef NS_ENUM(NSInteger, PHCharacterEdge) {
 };
 
 FOUNDATION_EXPORT NSString *PHCharacterName(PHCharacter character);
+// The context uses upright, pixel-aligned sprite coordinates (y grows down).
+FOUNDATION_EXPORT void PHDrawWorkCue(CGContextRef ctx, PHMood mood, unsigned frame, int x, int y);
+FOUNDATION_EXPORT void PHDrawPeekWorkMark(CGContextRef ctx, PHMood mood, unsigned frame, int x, int y);
 // Every pose uses the same transparent 32 by 32 canvas, including the edge poses.
 FOUNDATION_EXPORT NSArray *PHCharacterFrames(PHCharacter character, PHMood mood, PHCharacterEdge edge);
 FOUNDATION_EXPORT void PHAnimateCharacter(CALayer *layer, PHCharacter character, PHMood mood,

@@ -108,6 +108,7 @@ static PHGeometry PetGeometry(PHSettings s, UIInterfaceOrientation orientation) 
     CGPoint _touchStart;
     NSTimeInterval _touchBegan;
     PHMood _animatedMood;
+    uint32_t _agentState;  // in-memory override, reset with the helper
     PHCharacter _character, _animatedCharacter;
     int _appearanceToken;
     BOOL _observingAppearance;
@@ -277,7 +278,7 @@ static PHGeometry PetGeometry(PHSettings s, UIInterfaceOrientation orientation) 
         _cat.frame = g.pet;
     }
     BOOL reduce = UIAccessibilityIsReduceMotionEnabled();
-    PHMood mood = (PHMood)(NSInteger)_settings.action;
+    PHMood mood = _agentState ? (PHMood)(_agentState - 1) : (PHMood)(NSInteger)_settings.action;
     BOOL peek = _settings.edge > 0.5;
     BOOL peekLeft = _settings.edge < 1.5;
     if (_animatedFPS != _settings.fps || _staticPose != reduce || _animatedMood != mood ||
@@ -354,6 +355,13 @@ static PHGeometry PetGeometry(PHSettings s, UIInterfaceOrientation orientation) 
         if (_dragging && (fields & (PHSize|PHPosition))) [_petWindow cancelDrag];
         _settings = PHMergeFields(_settings, settings, fields);
         if (![self layoutPet]) return NO;
+    } else if (op == PHSetAgentState || op == PHClearAgentState) {
+        uint32_t next = op == PHClearAgentState ? 0 : 1 + (uint32_t)settings.action;
+        if (next != _agentState) {
+            uint32_t previous = _agentState;
+            _agentState = next;
+            if (![self layoutPet]) { _agentState = previous; return NO; }
+        }
     }
     CGRect frame = _geometry.pet;
     CAKeyframeAnimation *animation = (id)[_cat animationForKey:@"pet.frames"];
@@ -361,7 +369,8 @@ static PHGeometry PetGeometry(PHSettings s, UIInterfaceOrientation orientation) 
         .left=frame.origin.x, .top=frame.origin.y, .width=frame.size.width, .height=frame.size.height,
         .canvasWidth=_geometry.canvas.width, .canvasHeight=_geometry.canvas.height,
         .frames=animation ? (uint32_t)animation.values.count : 1,
-        .interactive=_petWindow != nil, .taps=(uint32_t)_petWindow.tapCount, .drags=_drops, .dragging=_dragging};
+        .interactive=_petWindow != nil, .taps=(uint32_t)_petWindow.tapCount, .drags=_drops, .dragging=_dragging,
+        .agentState=_agentState};
     return YES;
 }
 

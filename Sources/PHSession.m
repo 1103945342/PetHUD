@@ -4,6 +4,7 @@
 #import <errno.h>
 #import <fcntl.h>
 #import <math.h>
+#import <stddef.h>
 #import <notify.h>
 #import <poll.h>
 #import <spawn.h>
@@ -26,7 +27,7 @@ PHSettings PHSanitize(PHSettings s) {
     return (PHSettings){ round(Clamp(s.size, 32, 144, d.size)),
                          Clamp(s.x, 0, 1, d.x), Clamp(s.y, 0, 1, d.y),
                          round(Clamp(s.fps, 4, 16, d.fps)),
-                         round(Clamp(s.action, 0, 5, d.action)),
+                         round(Clamp(s.action, PHMoodIdle, PHMoodCount - 1, d.action)),
                          round(Clamp(s.edge, 0, 2, d.edge)) };
 }
 
@@ -137,6 +138,25 @@ static struct sockaddr_un Address(void) {
 static const uint32_t wireVersion = 0x50485432; // PHT2
 struct Message { uint32_t version, operation, fields, reserved; PHSettings settings; };
 struct Reply { uint32_t version, ok; PHReport report; };
+// PHT2 originally ended PHReport with four padding bytes. Only read those
+// bytes when a new helper acknowledges the requested extension in the reply.
+static const uint32_t agentReportRequest = 0x41535431; // AST1
+static const uint32_t replyOK = 1, replyHasAgentState = 2;
+_Static_assert(offsetof(PHReport, agentState) == 124 && sizeof(PHReport) == 128,
+               "Preserve the PHT2 reply layout");
+
+static BOOL ValidMessage(const struct Message *msg) {
+    if (msg->version != wireVersion) return NO;
+    switch (msg->operation) {
+        case PHApply: return msg->fields != 0 && !(msg->fields & ~PHAllFields);
+        case PHSetAgentState: {
+            double value = msg->settings.action;
+            return msg->fields == 0 && value >= 0 && value < PHMoodCount && floor(value) == value;
+        }
+        case PHQuery: case PHStop: case PHClearAgentState: return msg->fields == 0;
+        default: return NO;
+    }
+}
 
 static BOOL SameUser(int fd) {
     uid_t uid;
@@ -198,14 +218,20 @@ BOOL PHRequest(PHOperation op, PHSettings settings, PHFields fields, PHReport *r
     int fd = socket(AF_UNIX, SOCK_STREAM, 0);
     if (fd < 0) return NO;
     BoundIO(fd);
-    struct Message msg = {.version = wireVersion, .operation = op, .fields = fields, .settings = settings};
+    struct Message msg = {.version = wireVersion, .operation = op, .fields = fields,
+                          .reserved = agentReportRequest, .settings = settings};
     struct Reply reply = {0};
     BOOL ok = Connect(fd) && SameUser(fd) && Transfer(fd, &msg, sizeof(msg), YES)
               && Transfer(fd, &reply, sizeof(reply), NO);
     int error = errno;
     close(fd);
     if (!ok) { errno = error; return NO; }
-    if (reply.version != wireVersion || !reply.ok || reply.report.pid <= 0) {
+    if (reply.version != wireVersion) { errno = EPROTO; return NO; }
+    if (!(reply.ok & replyHasAgentState)) {
+        if (op == PHSetAgentState || op == PHClearAgentState) { errno = EPROTONOSUPPORT; return NO; }
+        reply.report.agentState = 0;
+    }
+    if (!(reply.ok & replyOK) || reply.report.pid <= 0 || reply.report.agentState > PHMoodCount) {
         errno = EPROTO;
         return NO;
     }
@@ -283,17 +309,19 @@ static BOOL Fail(NSError **error) {
             BoundIO(client);
             struct Message msg = {0};
             __block struct Reply reply = {.version = wireVersion};
-            if (SameUser(client) && Transfer(client, &msg, sizeof(msg), NO) && msg.version == wireVersion &&
-                msg.operation >= PHQuery && msg.operation <= PHStop &&
-                (msg.fields & ~PHAllFields) == 0 &&
-                (msg.operation == PHApply ? msg.fields != 0 : msg.fields == 0)) {
-                dispatch_sync(dispatch_get_main_queue(), ^{
-                    reply.ok = handler((PHOperation)msg.operation, msg.settings, msg.fields, &reply.report);
-                });
+            if (SameUser(client) && Transfer(client, &msg, sizeof(msg), NO) && msg.version == wireVersion) {
+                if (msg.reserved == agentReportRequest) reply.ok = replyHasAgentState;
+                if (ValidMessage(&msg)) {
+                    dispatch_sync(dispatch_get_main_queue(), ^{
+                        if (handler((PHOperation)msg.operation, msg.settings, msg.fields, &reply.report))
+                            reply.ok |= replyOK;
+                    });
+                }
+                if (!(reply.ok & replyHasAgentState)) reply.report.agentState = 0;
             }
             Transfer(client, &reply, sizeof(reply), YES);
             close(client);
-            if (msg.operation == PHStop && reply.ok) {
+            if (msg.operation == PHStop && (reply.ok & replyOK)) {
                 dispatch_async(dispatch_get_main_queue(), ^{ CFRunLoopStop(CFRunLoopGetMain()); });
             }
         }
