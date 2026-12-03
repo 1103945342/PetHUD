@@ -22,6 +22,55 @@
 - (unsigned)_contextId;
 @end
 
+@protocol PHCatalystContext <NSObject>
++ (instancetype)remoteContextWithOptions:(NSDictionary *)options;
+@property (nonatomic, strong) CALayer *layer;
+- (unsigned)contextId;
+- (void)invalidate;
+@end
+
+// Private selectors are invoked through NSInvocation so a missing one is simply
+// skipped instead of trapping the helper.
+static BOOL PHInvokeClassBOOL(Class cls, NSString *name, BOOL value) {
+    SEL sel = NSSelectorFromString(name);
+    if (![cls respondsToSelector:sel]) return NO;
+    NSMethodSignature *signature = [cls methodSignatureForSelector:sel];
+    if (signature.numberOfArguments != 3) return NO;
+    NSInvocation *invocation = [NSInvocation invocationWithMethodSignature:signature];
+    invocation.target = cls;
+    invocation.selector = sel;
+    [invocation setArgument:&value atIndex:2];
+    [invocation invoke];
+    return YES;
+}
+
+static BOOL PHInvokeObjectBOOL(id object, NSString *name, BOOL value) {
+    SEL sel = NSSelectorFromString(name);
+    if (![object respondsToSelector:sel]) return NO;
+    NSMethodSignature *signature = [object methodSignatureForSelector:sel];
+    if (signature.numberOfArguments != 3) return NO;
+    NSInvocation *invocation = [NSInvocation invocationWithMethodSignature:signature];
+    invocation.target = object;
+    invocation.selector = sel;
+    [invocation setArgument:&value atIndex:2];
+    [invocation invoke];
+    return YES;
+}
+
+// A system window that this process draws into its own CAContext, so UIKit
+// creates the context even while the helper runs in the background.
+@interface PHPetUIKitWindow : UIWindow
+@end
+@implementation PHPetUIKitWindow
++ (BOOL)_isSystemWindow { return YES; }
++ (BOOL)_allowsContextsInBackground { return YES; }
+- (BOOL)_isWindowServerHostingManaged { return NO; }
+- (BOOL)_isSecure { return YES; }
+- (BOOL)_shouldCreateContextAsSecure { return YES; }
+- (BOOL)_ignoresHitTest { return NO; }
+- (BOOL)_alwaysGetsContexts { return YES; }
+@end
+
 @interface PHPetBody : UIView
 @property (nonatomic, copy) void (^petAction)(void);
 @end
@@ -35,6 +84,7 @@
 
 @implementation PHPetWindow {
     UIWindow *_window;
+    id<PHCatalystContext> _context;
     PHPetBody *_body;
     CALayer *_art;
     CAShapeLayer *_heart;
@@ -43,10 +93,15 @@
     NSUInteger _reaction;
 }
 
+static NSString *preparationDiagnostic = @"not started";
+void PHSetWindowDiagnostic(NSString *text) { preparationDiagnostic = text; }
++ (NSString *)diagnostic { return preparationDiagnostic; }
+
 + (BOOL)prepareApplication {
     static BOOL ready;
     static dispatch_once_t once;
     dispatch_once(&once, ^{
+        preparationDiagnostic = @"loading frameworks";
         void *gs = dlopen("/System/Library/PrivateFrameworks/GraphicsServices.framework/GraphicsServices", RTLD_LOCAL | RTLD_LAZY);
         void *bks = dlopen("/System/Library/PrivateFrameworks/BackBoardServices.framework/BackBoardServices", RTLD_LOCAL | RTLD_LAZY);
         void (*initializeGraphics)(void) = gs ? dlsym(gs, "GSInitialize") : NULL;
@@ -55,8 +110,17 @@
         void (*instantiate)(Class) = dlsym(RTLD_DEFAULT, "UIApplicationInstantiateSingleton");
         void (*initializeEvents)(int) = gs ? dlsym(gs, "GSEventInitialize") : NULL;
         void (*addMode)(CFStringRef) = gs ? dlsym(gs, "GSEventPushRunLoopMode") : NULL;
-        if (!initializeGraphics || !startDisplay || !initializeApp || !instantiate || !initializeEvents || !addMode ||
-            ![PHPetApplication instancesRespondToSelector:@selector(__completeAndRunAsPlugin)]) return;
+        if (!initializeGraphics) { preparationDiagnostic = @"missing GSInitialize"; return; }
+        if (!startDisplay) { preparationDiagnostic = @"missing BKSDisplayServicesStart"; return; }
+        if (!initializeApp) { preparationDiagnostic = @"missing UIApplicationInitialize"; return; }
+        if (!instantiate) { preparationDiagnostic = @"missing UIApplicationInstantiateSingleton"; return; }
+        if (!initializeEvents) { preparationDiagnostic = @"missing GSEventInitialize"; return; }
+        if (!addMode) { preparationDiagnostic = @"missing GSEventPushRunLoopMode"; return; }
+        if (![PHPetApplication instancesRespondToSelector:@selector(__completeAndRunAsPlugin)]) {
+            preparationDiagnostic = @"missing __completeAndRunAsPlugin";
+            return;
+        }
+        preparationDiagnostic = @"initializing";
         (void)[UIScreen class];
         (void)CFRunLoopGetMain();
         initializeGraphics();
@@ -64,13 +128,19 @@
         initializeApp();
         instantiate(PHPetApplication.class);
         UIApplication *app = UIApplication.sharedApplication;
-        if (![app isKindOfClass:PHPetApplication.class]) return;
+        if (![app isKindOfClass:PHPetApplication.class]) {
+            preparationDiagnostic = @"application subclass not instantiated";
+            return;
+        }
         static PHPetAppDelegate *delegate;
         delegate = [PHPetAppDelegate new];
         app.delegate = delegate;
+        PHInvokeObjectBOOL(app, @"_accessibilityInit", YES);
         initializeEvents(0);
         addMode(kCFRunLoopDefaultMode);
         [app __completeAndRunAsPlugin];
+        PHInvokeClassBOOL(UIWindow.class, @"_setAllWindowsKeepContextInBackground:", YES);
+        preparationDiagnostic = @"ready";
         ready = YES;
     });
     return ready;
@@ -78,13 +148,18 @@
 
 - (instancetype)initWithFrame:(CGRect)fixedFrame {
     if (!(self = [super init])) return nil;
-    if (![UIApplication.sharedApplication isKindOfClass:PHPetApplication.class]) return nil;
+    if (![UIApplication.sharedApplication isKindOfClass:PHPetApplication.class]) {
+        PHSetWindowDiagnostic(@"UIApplication is not the plugin instance");
+        return nil;
+    }
     dlopen("/System/Library/PrivateFrameworks/AccessibilityUIUtilities.framework/AccessibilityUIUtilities", RTLD_LOCAL | RTLD_LAZY);
     Class windowClass = NSClassFromString(@"AXUIDaemonWindow");
-    if (![windowClass isSubclassOfClass:UIWindow.class] || ![windowClass instancesRespondToSelector:@selector(_contextId)]) return nil;
+    if (![windowClass isSubclassOfClass:UIWindow.class]) windowClass = PHPetUIKitWindow.class;
+    PHSetWindowDiagnostic(@"creating window");
     // initWithFrame: avoids presenting the daemon class's default screen-sized
     // window. Never make this key or assign the foreground app's window scene.
-    _window = [[windowClass alloc] initWithFrame:fixedFrame];
+    _window = [[windowClass alloc] initWithFrame:[self screenRectForFixed:fixedFrame]];
+    PHInvokeObjectBOOL(_window, @"_setAlwaysGetsContexts:", YES);
     _window.hidden = YES;
     _window.backgroundColor = UIColor.clearColor;
     _window.opaque = NO;
@@ -126,40 +201,83 @@
     [tap requireGestureRecognizerToFail:_pan];
     [_body addGestureRecognizer:_pan];
     [_body addGestureRecognizer:tap];
-    if (![self placeInFrame:fixedFrame rotation:0]) return nil;
+    if (![self placeInFrame:[self screenRectForFixed:fixedFrame] rotation:0]) {
+        PHSetWindowDiagnostic([NSString stringWithFormat:@"placement rejected %@", NSStringFromCGRect(_window.frame)]);
+        return nil;
+    }
     _window.hidden = NO;
+    [_window makeKeyAndVisible];
     [_window layoutIfNeeded];
     [CATransaction flush];
-    if (![self placeInFrame:fixedFrame rotation:0] || !self.contextID) {
+    BOOL placed = [self placeInFrame:[self screenRectForFixed:fixedFrame] rotation:0];
+    unsigned context = [_window _contextId];
+    if (!context && [_window respondsToSelector:NSSelectorFromString(@"_orderFrontWithoutMakingKey")]) {
+        [_window performSelector:NSSelectorFromString(@"_orderFrontWithoutMakingKey")];
+        [CATransaction flush];
+        context = [_window _contextId];
+    }
+    if (!context) context = [self attachOwnContext];
+    if (!placed || !context) {
+        id bound = [_window valueForKey:@"_boundContext"];
+        id layerContext = [_window valueForKey:@"_layerContext"];
+        unsigned boundID = [[bound valueForKey:@"contextId"] unsignedIntValue];
+        unsigned layerID = [[layerContext valueForKey:@"contextId"] unsignedIntValue];
+        BOOL hasContext = [[_window valueForKey:@"_hasContext"] boolValue];
+        PHSetWindowDiagnostic([NSString stringWithFormat:@"placed=%d ctx=%u bound=%@(%u) layer=%@(%u) has=%d state=%ld",
+            placed, context, bound ? NSStringFromClass([bound class]) : @"-", boundID,
+            layerContext ? NSStringFromClass([layerContext class]) : @"-", layerID, hasContext,
+            (long)UIApplication.sharedApplication.applicationState]);
         [self close];
         return nil;
     }
+    PHSetWindowDiagnostic(@"window ready");
     return self;
 }
 
-- (unsigned)contextID { return _window.hidden ? 0 : [_window _contextId]; }
+- (CGRect)screenRectForFixed:(CGRect)fixedRect {
+    UIScreen *screen = _window.screen ?: UIScreen.mainScreen;
+    return [screen.coordinateSpace convertRect:fixedRect fromCoordinateSpace:screen.fixedCoordinateSpace];
+}
 
-- (BOOL)placeInFrame:(CGRect)rect rotation:(CGFloat)rotation {
-    if (!_window || CGRectIsEmpty(rect) || !isfinite(rect.origin.x) || !isfinite(rect.origin.y)) return NO;
-    UIScreen *screen = _window.screen;
-    CGRect frame = [screen.coordinateSpace convertRect:rect fromCoordinateSpace:screen.fixedCoordinateSpace];
+// The helper never becomes active, so UIKit allocates no window context. This
+// context carries the window's view tree instead and, because it is displayable
+// and does not ignore hit tests, the system routes touches on the cat here.
+- (unsigned)attachOwnContext {
+    Class contextClass = NSClassFromString(@"CAContext");
+    if (![contextClass respondsToSelector:@selector(remoteContextWithOptions:)]) return 0;
+    CFStringRef const *display = dlsym(RTLD_DEFAULT, "kCAContextDisplayable");
+    CFStringRef const *ignore = dlsym(RTLD_DEFAULT, "kCAContextIgnoresHitTest");
+    if (!display || !ignore) return 0;
+    _context = [(Class<PHCatalystContext>)contextClass remoteContextWithOptions:
+                @{(__bridge NSString *)*display: @NO, (__bridge NSString *)*ignore: @NO}];
+    if (!_context) return 0;
+    _context.layer = _window.layer;
+    [_window layoutIfNeeded];
+    [CATransaction flush];
+    return [_context contextId];
+}
+
+- (unsigned)contextID {
+    if (_window.hidden) return 0;
+    unsigned own = _context ? [_context contextId] : 0;
+    return own ? own : [_window _contextId];
+}
+
+- (BOOL)placeInFrame:(CGRect)screenRect rotation:(CGFloat)rotation {
+    if (!_window || CGRectIsEmpty(screenRect) || !isfinite(screenRect.origin.x) || !isfinite(screenRect.origin.y)) return NO;
+    CGRect frame = screenRect;
     if (!CGRectEqualToRect(_window.frame, frame)) _window.frame = frame;
     CGRect actual = _window.frame;
-    if (fabs(CGRectGetWidth(actual)-frame.size.width)>1 || fabs(CGRectGetHeight(actual)-frame.size.height)>1 ||
-        fabs(actual.origin.x-frame.origin.x)>1 || fabs(actual.origin.y-frame.origin.y)>1) {
-        _window.hidden = YES;
-        return NO;
-    }
+    if (!CGRectIsEmpty(actual) && (fabs(CGRectGetWidth(actual)-frame.size.width)>1 || fabs(CGRectGetHeight(actual)-frame.size.height)>1 ||
+        fabs(actual.origin.x-frame.origin.x)>1 || fabs(actual.origin.y-frame.origin.y)>1)) return NO;
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
-    _art.bounds = (CGRect){CGPointZero, rect.size};
-    _art.position = CGPointMake(rect.size.width/2, rect.size.height/2);
-    CGPoint a = [screen.coordinateSpace convertPoint:CGPointZero fromCoordinateSpace:screen.fixedCoordinateSpace];
-    CGPoint b = [screen.coordinateSpace convertPoint:CGPointMake(1,0) fromCoordinateSpace:screen.fixedCoordinateSpace];
-    _art.affineTransform = CGAffineTransformMakeRotation(rotation + atan2(b.y-a.y,b.x-a.x));
+    _art.bounds = (CGRect){CGPointZero, frame.size};
+    _art.position = CGPointMake(frame.size.width/2, frame.size.height/2);
+    _art.affineTransform = CGAffineTransformMakeRotation(rotation);
     _cat.frame = _art.bounds;
-    _heart.position = CGPointMake(rect.size.width*.78, rect.size.height*.18);
-    _heart.affineTransform = CGAffineTransformMakeScale(rect.size.width/32., rect.size.height/32.);
+    _heart.position = CGPointMake(frame.size.width*.78, frame.size.height*.18);
+    _heart.affineTransform = CGAffineTransformMakeScale(frame.size.width/32., frame.size.height/32.);
     [CATransaction commit];
     return YES;
 }
@@ -206,9 +324,15 @@
 }
 
 - (void)cancelDrag { _pan.enabled = NO; _pan.enabled = YES; }
+- (void)celebrate { [self pet]; }
 - (void)close {
     _move = nil;
     _body.petAction = nil;
+    if (_context) {
+        _context.layer = nil;
+        [_context invalidate];
+        _context = nil;
+    }
     _window.hidden = YES;
     _window.rootViewController = nil;
     _window = nil;

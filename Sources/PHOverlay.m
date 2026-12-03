@@ -29,6 +29,23 @@
 - (void)invalidate;
 @end
 
+// AccessibilityUtilities turns a raw HID event into a touch description.
+@protocol PHAXEvent <NSObject>
++ (instancetype)representationWithHIDEvent:(void *)event hidStreamIdentifier:(NSString *)stream;
+- (CGPoint)location;
+- (BOOL)isTouchDown;
+- (BOOL)isMove;
+- (BOOL)isLift;
+- (BOOL)isCancel;
+@end
+
+// The helper never becomes active, so UIKit delivers no touches to its window.
+// These arrive from the system's own touch stream instead.
+@class PHOverlay;
+static PHOverlay *activeOverlay;
+static void (*registerTouchCallback)(void (*)(void *, void *, void *, void *));
+static void PHTouchEventCallback(void *target, void *refcon, void *service, void *event);
+
 static NSString *CAOption(const char *name) {
     CFStringRef const *address = dlsym(RTLD_DEFAULT, name);
     return address ? (__bridge NSString *)*address : nil;
@@ -67,6 +84,7 @@ static PHGeometry PetGeometry(PHSettings s, UIInterfaceOrientation orientation) 
 @interface PHOverlay : NSObject
 @property (readonly) unsigned contextID;
 - (BOOL)openInteractive:(BOOL)interactive;
+- (void)handleHIDEvent:(void *)event;
 - (BOOL)handle:(PHOperation)op settings:(PHSettings)settings fields:(PHFields)fields report:(PHReport *)report;
 - (void)close;
 @end
@@ -84,6 +102,9 @@ static PHGeometry PetGeometry(PHSettings s, UIInterfaceOrientation orientation) 
     uint32_t _drops;
     CGPoint _dragOrigin;
     BOOL _dragging, _staticPose, _closed;
+    BOOL _touchActive, _touchMoved;
+    CGPoint _touchStart;
+    NSTimeInterval _touchBegan;
     double _animatedFPS;
 }
 
@@ -125,6 +146,7 @@ static PHGeometry PetGeometry(PHSettings s, UIInterfaceOrientation orientation) 
         PHGeometry g = PetGeometry(_settings, _orientation);
         if (CGRectIsEmpty(g.pet)) return NO;
         _petWindow = [[PHPetWindow alloc] initWithFrame:g.pet];
+        if (!_petWindow) return NO;
         _cat = _petWindow.cat;
         if (!_cat.contents) return NO;
         __weak PHOverlay *weakSelf = self;
@@ -148,7 +170,65 @@ static PHGeometry PetGeometry(PHSettings s, UIInterfaceOrientation orientation) 
     NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
     [center addObserver:self selector:@selector(screenChanged:) name:UIScreenModeDidChangeNotification object:nil];
     [center addObserver:self selector:@selector(screenChanged:) name:UIAccessibilityReduceMotionStatusDidChangeNotification object:nil];
+    if (_petWindow) [self installTouchMonitor];
     return self.contextID != 0;
+}
+
+// Touches come from the system touch stream; only points inside the cat are ours.
+- (void)installTouchMonitor {
+    if (!registerTouchCallback) {
+        void *board = dlopen("/System/Library/PrivateFrameworks/BackBoardServices.framework/BackBoardServices", RTLD_LOCAL | RTLD_LAZY);
+        dlopen("/System/Library/PrivateFrameworks/AccessibilityUtilities.framework/AccessibilityUtilities", RTLD_LOCAL | RTLD_LAZY);
+        registerTouchCallback = board ? dlsym(board, "BKSHIDEventRegisterEventCallback") : NULL;
+        if (!registerTouchCallback) return;
+        registerTouchCallback(PHTouchEventCallback);
+    }
+    activeOverlay = self;
+}
+
+- (void)handleHIDEvent:(void *)event {
+    Class<PHAXEvent> repClass = (Class)NSClassFromString(@"AXEventRepresentation");
+    if (!repClass || !event) return;
+    id<PHAXEvent> rep = [repClass representationWithHIDEvent:event hidStreamIdentifier:@"UIApplicationEvents"];
+    if (!rep) return;
+    CGPoint location = [rep location];
+    BOOL down = [rep isTouchDown], move = [rep isMove];
+    BOOL up = [rep isLift] || [rep isCancel];
+    if (!down && !move && !up) return;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        [self handleTouchAt:location down:down move:move up:up];
+    });
+}
+
+- (void)handleTouchAt:(CGPoint)point down:(BOOL)down move:(BOOL)move up:(BOOL)up {
+    if (_closed || !_petWindow) return;
+    if (down) {
+        if (!CGRectContainsPoint(_geometry.pet, point)) return;
+        _touchActive = YES;
+        _touchMoved = NO;
+        _touchStart = point;
+        _touchBegan = CFAbsoluteTimeGetCurrent();
+        [self moveToFixedCenter:point phase:UIGestureRecognizerStateBegan];
+        return;
+    }
+    if (!_touchActive) return;
+    if (move) {
+        if (hypot(point.x - _touchStart.x, point.y - _touchStart.y) > 6) _touchMoved = YES;
+        [self moveToFixedCenter:point phase:UIGestureRecognizerStateChanged];
+        return;
+    }
+    if (!up) return;
+    _touchActive = NO;
+    if (_touchMoved) {
+        [self moveToFixedCenter:point phase:UIGestureRecognizerStateEnded];
+    } else {
+        // A tap does not move the cat: restore it and greet instead.
+        _dragging = NO;
+        _settings.x = _dragOrigin.x;
+        _settings.y = _dragOrigin.y;
+        if (![self layoutPet]) CFRunLoopStop(CFRunLoopGetMain());
+        [_petWindow celebrate];
+    }
 }
 
 - (BOOL)layoutPet {
@@ -246,6 +326,7 @@ static PHGeometry PetGeometry(PHSettings s, UIInterfaceOrientation orientation) 
 
 - (void)close {
     _closed = YES;
+    if (activeOverlay == self) activeOverlay = nil;
     [NSNotificationCenter.defaultCenter removeObserver:self];
     [_orientationObserver setHandler:nil];
     if ([_orientationObserver respondsToSelector:@selector(invalidate)]) [_orientationObserver invalidate];
@@ -263,6 +344,13 @@ static PHGeometry PetGeometry(PHSettings s, UIInterfaceOrientation orientation) 
 @end
 
 static void HoldRunLoop(void *unused) { (void)unused; }
+
+static void PHTouchEventCallback(void *target, void *refcon, void *service, void *event) {
+    (void)target; (void)refcon; (void)service;
+    PHOverlay *overlay = activeOverlay;
+    if (!overlay) return;
+    [overlay handleHIDEvent:event];
+}
 
 static dispatch_source_t WatchOwnExecutable(void) {
     int fd = open(NSBundle.mainBundle.executablePath.fileSystemRepresentation, O_EVTONLY | O_CLOEXEC);

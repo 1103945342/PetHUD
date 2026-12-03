@@ -26,6 +26,11 @@
 	<true/>
 	<key>com.apple.QuartzCore.displayable-context</key>
 	<true/>
+	<!-- The helper reads the system touch stream and keeps touches inside the cat. -->
+	<key>com.apple.private.hid.client.event-monitor</key>
+	<true/>
+	<key>com.apple.private.hid.client.event-dispatch</key>
+	<true/>
 	<key>platform-application</key>
 	<true/>
 	<key>com.apple.private.security.no-sandbox</key>

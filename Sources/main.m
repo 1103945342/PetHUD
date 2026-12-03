@@ -9,6 +9,7 @@
 // main, so a live scene is left alone.
 #import <UIKit/UIKit.h>
 #import "AppDelegate.h"
+#import "PHPetWindow.h"
 #import "PHSession.h"
 #import <stdio.h>
 #import <string.h>
@@ -35,7 +36,11 @@ static void RemoveSavedSceneState(void) {
 int main(int argc, char *argv[]) {
     @autoreleasepool {
         if (argc == 2 && strcmp(argv[1], "--hud") == 0) return PHRunHUD(NO);
-        if (argc == 2 && strcmp(argv[1], "--hud-touch") == 0) return PHRunHUD(YES);
+        if (argc == 2 && strcmp(argv[1], "--hud-touch") == 0) {
+            int result = PHRunHUD(YES);
+            if (result) fprintf(stderr, "PetHUD touch window failed (%d): %s\n", result, PHPetWindow.diagnostic.UTF8String);
+            return result;
+        }
         if (argc == 2 && strcmp(argv[1], "--hud-status") == 0) {
             PHReport r = {0};
             if (!PHRequest(PHQuery, PHDefaultSettings(), 0, &r)) {

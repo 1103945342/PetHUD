@@ -8,7 +8,9 @@
 @property (nonatomic, readonly) CALayer *cat;
 @property (nonatomic, readonly) NSUInteger tapCount;
 @property (copy, nonatomic) void (^move)(CGPoint fixedCenter, UIGestureRecognizerState state);
+- (void)celebrate;
 + (BOOL)prepareApplication;
++ (NSString *)diagnostic;
 - (instancetype)initWithFrame:(CGRect)fixedFrame;
 - (BOOL)placeInFrame:(CGRect)fixedFrame rotation:(CGFloat)rotation;
 - (void)cancelDrag;
