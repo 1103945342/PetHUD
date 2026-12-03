@@ -254,14 +254,30 @@ static CGImageRef MakeFrame(PHMood mood, unsigned i) CF_RETURNS_RETAINED {
     return image;
 }
 
-// Head and two front paws only, hanging on a screen edge. Everything below the
-// paws stays outside the screen, so the body is never drawn.
+// A paw with a rounded outline, finger lines and a pad, gripping the edge.
+static void DrawGrip(CGContextRef ctx, int x, int y) {
+    PixelRect(ctx, Outline, x+1, y, 8, 1);
+    PixelRect(ctx, Outline, x, y+1, 10, 3);
+    PixelRect(ctx, Outline, x+1, y+4, 8, 1);
+    PixelRect(ctx, Ginger, x+1, y+1, 8, 3);
+    PixelRect(ctx, Rose, x+2, y+2, 6, 1);
+    PixelRect(ctx, Outline, x+3, y+1, 1, 1);
+    PixelRect(ctx, Outline, x+6, y+1, 1, 1);
+}
+
+static NSUInteger FrameCount(PHMood mood);
+
+// The whole cat stands at an angle against the edge and grips it with both
+// front paws; the body leans out of the screen behind the paws.
 static CGImageRef MakePeekFrame(PHMood mood, unsigned i, BOOL left) CF_RETURNS_RETAINED {
+    CGImageRef cat = MakeFrame(mood, i % FrameCount(mood));
+    if (!cat) return NULL;
+
     CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
     CGContextRef ctx = CGBitmapContextCreate(NULL, 32, 32, 8, 32*4, space,
                               kCGImageAlphaPremultipliedLast | kCGBitmapByteOrder32Big);
     CGColorSpaceRelease(space);
-    if (!ctx) return NULL;
+    if (!ctx) { CGImageRelease(cat); return NULL; }
     CGContextClearRect(ctx, CGRectMake(0, 0, 32, 32));
     CGContextTranslateCTM(ctx, 0, 32);
     CGContextScaleCTM(ctx, 1, -1);
@@ -271,62 +287,25 @@ static CGImageRef MakePeekFrame(PHMood mood, unsigned i, BOOL left) CF_RETURNS_R
         CGContextScaleCTM(ctx, -1, 1);
     }
 
-    int top = 5, eyeDX = 0, eyeDY = 0;
-    EyeStyle eyes = EyeOpen;
-    if (mood == PHMoodIdle && i == 1) eyes = EyeBlink;
-    else if (mood == PHMoodThinking) eyeDX = 1;
-    else if (mood == PHMoodTyping) eyeDY = 1;
-    else if (mood == PHMoodHappy) eyes = EyeHappy;
-    else if (mood == PHMoodSad) eyes = EyeSad;
-    else if (mood == PHMoodSleeping) eyes = EyeClosed;
-
-    // The head sits mostly off screen: only its inner half shows beside the edge.
+    // Lean the cat toward the edge: head up and inward, body behind the paws.
     CGContextSaveGState(ctx);
-    CGContextTranslateCTM(ctx, -10, 0);
-    DrawMask(ctx, mood == PHMoodSad ? headDroop : headUpright, 13, 5, top);
-    DrawEyes(ctx, eyes, top, eyeDX, eyeDY);
-    DrawMouth(ctx, mood, top);
-    PixelRect(ctx, Outline, 3, top+9, 2, 1);
-    PixelRect(ctx, Outline, 20, top+9, 4, 1);
-
-    switch (mood) {
-        case PHMoodThinking:
-            PixelRect(ctx, Cream, 25, 5 - (int)(i % 3), 2, 2);
-            break;
-        case PHMoodHappy:
-            DrawStar(ctx, 26, 3);
-            break;
-        case PHMoodSad:
-            PixelRect(ctx, Tear, 11, top + 9 + (int)i, 1, 2);
-            break;
-        case PHMoodSleeping:
-            DrawZ(ctx, 23, 4 - (int)i);
-            break;
-        default:
-            break;
-    }
+    CGContextTranslateCTM(ctx, 17, 18);
+    CGContextRotateCTM(ctx, left ? 0.44 : -0.44);
+    CGContextScaleCTM(ctx, 0.86, -0.86);
+    CGContextTranslateCTM(ctx, -16, -16);
+    CGContextDrawImage(ctx, CGRectMake(0, 0, 32, 32), cat);
     CGContextRestoreGState(ctx);
+    CGImageRelease(cat);
 
-    // Two rounded paws, offset from each other, pressed against the chin.
-    static const int pawX[] = {1, 9};
-    static const int pawY[] = {16, 20};
-    for (int paw = 0; paw < 2; paw++) {
-        int x = pawX[paw], y = pawY[paw];
-        PixelRect(ctx, Outline, x+1, y, 5, 1);
-        PixelRect(ctx, Outline, x, y+1, 7, 3);
-        PixelRect(ctx, Outline, x+1, y+4, 5, 1);
-        PixelRect(ctx, Ginger, x+1, y+1, 5, 3);
-        PixelRect(ctx, Rose, x+2, y+2, 3, 1);
-        PixelRect(ctx, Outline, x+2, y+1, 1, 1);
-        PixelRect(ctx, Outline, x+4, y+1, 1, 1);
-    }
+    DrawGrip(ctx, 0, 13);
+    DrawGrip(ctx, 3, 20);
 
     CGImageRef image = CGBitmapContextCreateImage(ctx);
     CGContextRelease(ctx);
     return image;
 }
 
-NSArray *PHPeekFrames(PHMood mood, BOOL leftSide) {
+    NSArray *PHPeekFrames(PHMood mood, BOOL leftSide) {
     static NSArray *cache[PHMoodCount][2];
     static dispatch_once_t once;
     dispatch_once(&once, ^{
