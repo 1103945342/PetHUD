@@ -13,7 +13,7 @@
 #import <unistd.h>
 
 PHSettings PHDefaultSettings(void) {
-    return (PHSettings){ .size = 80, .x = 0.82, .y = 0.68, .fps = 9, .action = 0 };
+    return (PHSettings){ .size = 80, .x = 0.82, .y = 0.68, .fps = 9, .action = 0, .edge = 0 };
 }
 
 static double Clamp(double n, double low, double high, double fallback) {
@@ -25,7 +25,8 @@ PHSettings PHSanitize(PHSettings s) {
     return (PHSettings){ round(Clamp(s.size, 32, 144, d.size)),
                          Clamp(s.x, 0, 1, d.x), Clamp(s.y, 0, 1, d.y),
                          round(Clamp(s.fps, 4, 16, d.fps)),
-                         round(Clamp(s.action, 0, 5, d.action)) };
+                         round(Clamp(s.action, 0, 5, d.action)),
+                         round(Clamp(s.edge, 0, 2, d.edge)) };
 }
 
 static double Setting(NSDictionary *dict, NSString *key, double fallback) {
@@ -40,6 +41,7 @@ PHFields PHChangedFields(PHSettings old, PHSettings updated) {
     if (old.y != updated.y) fields |= PHVertical;
     if (old.fps != updated.fps) fields |= PHRate;
     if (old.action != updated.action) fields |= PHAction;
+    if (old.edge != updated.edge) fields |= PHEdge;
     return fields;
 }
 
@@ -49,6 +51,7 @@ PHSettings PHMergeFields(PHSettings base, PHSettings updated, PHFields fields) {
     if (fields & PHVertical) base.y = updated.y;
     if (fields & PHRate) base.fps = updated.fps;
     if (fields & PHAction) base.action = updated.action;
+    if (fields & PHEdge) base.edge = updated.edge;
     return PHSanitize(base);
 }
 
@@ -66,16 +69,18 @@ PHSettings PHLoadSettings(void) {
                                    Setting(p,@"pet.x",Setting(legacy,@"x",d.x)),
                                    Setting(p,@"pet.y",Setting(legacy,@"y",d.y)),
                                    Setting(p,@"pet.fps",Setting(legacy,@"fps",d.fps)),
-                                   Setting(p,@"pet.action",d.action)});
+                                   Setting(p,@"pet.action",d.action),
+                                   Setting(p,@"pet.edge",d.edge)});
 }
 
 void PHSaveFields(PHSettings s, PHFields fields) {
-    NSMutableDictionary *changes = [NSMutableDictionary dictionaryWithCapacity:5];
+    NSMutableDictionary *changes = [NSMutableDictionary dictionaryWithCapacity:6];
     if (fields & PHSize) changes[@"pet.size"] = @(s.size);
     if (fields & PHHorizontal) changes[@"pet.x"] = @(s.x);
     if (fields & PHVertical) changes[@"pet.y"] = @(s.y);
     if (fields & PHRate) changes[@"pet.fps"] = @(s.fps);
     if (fields & PHAction) changes[@"pet.action"] = @(s.action);
+    if (fields & PHEdge) changes[@"pet.edge"] = @(s.edge);
     if (!changes.count) return;
     CFPreferencesSetMultiple((__bridge CFDictionaryRef)changes, NULL, domain, kCFPreferencesCurrentUser, kCFPreferencesAnyHost);
     CFPreferencesAppSynchronize(domain);

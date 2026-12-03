@@ -102,8 +102,8 @@
   "package": {
     "id": "com.demo.pethud",
     "name": "宠物浮窗 Demo",
-    "version": "0.0.3",
-    "description": "主屏幕和 App 上的像素猫，可待机、思考、敲键盘、高兴、难过和睡觉，支持互动与触摸穿透。",
+    "version": "0.0.4",
+    "description": "主屏幕和 App 上的像素猫，可待机、思考、敲键盘、高兴、难过和睡觉，拖到屏幕边缘会只露出头和爪子。",
     "icon": "https://1103945342.github.io/Luros/icons/com.fluoxetine.luros.dev.app.png",
     "author": "Luros User",
     "section": "Applications",

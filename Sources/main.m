@@ -49,11 +49,11 @@ int main(int argc, char *argv[]) {
             }
             printf("{\"running\":%s,\"pid\":%d,\"context\":%u,\"size\":%.0f,\"x\":%.4f,\"y\":%.4f,\"fps\":%.0f,"
                    "\"frame\":[%.1f,%.1f,%.1f,%.1f],\"canvas\":[%.1f,%.1f],\"frames\":%u,"
-                   "\"interactive\":%s,\"taps\":%u,\"drags\":%u,\"dragging\":%s,\"action\":%u}\n",
+                   "\"interactive\":%s,\"taps\":%u,\"drags\":%u,\"dragging\":%s,\"action\":%u,\"edge\":%u}\n",
                    r.contextID ? "true" : "false", r.pid, r.contextID, r.settings.size, r.settings.x, r.settings.y,
                    r.settings.fps, r.left, r.top, r.width, r.height, r.canvasWidth, r.canvasHeight, r.frames,
                    r.interactive ? "true" : "false", r.taps, r.drags, r.dragging ? "true" : "false",
-                   (unsigned)r.settings.action);
+                   (unsigned)r.settings.action, (unsigned)r.settings.edge);
             return r.contextID ? 0 : 1;
         }
         RemoveSavedSceneState();

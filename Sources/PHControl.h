@@ -6,6 +6,7 @@ typedef struct {
     double x, y;  // 0...1 within the available travel on each axis
     double fps;   // 4...16, integer
     double action; // PHMood, 0...5
+    double edge;   // 0 none, 1 left, 2 right: the cat hangs on that edge
 } PHSettings;
 
 FOUNDATION_EXPORT PHSettings PHDefaultSettings(void);

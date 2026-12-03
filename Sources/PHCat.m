@@ -254,6 +254,103 @@ static CGImageRef MakeFrame(PHMood mood, unsigned i) CF_RETURNS_RETAINED {
     return image;
 }
 
+// Head and two front paws only, hanging on a screen edge. Everything below the
+// paws stays outside the screen, so the body is never drawn.
+static CGImageRef MakePeekFrame(PHMood mood, unsigned i, BOOL left) CF_RETURNS_RETAINED {
+    CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
+    CGContextRef ctx = CGBitmapContextCreate(NULL, 32, 32, 8, 32*4, space,
+                              kCGImageAlphaPremultipliedLast | kCGBitmapByteOrder32Big);
+    CGColorSpaceRelease(space);
+    if (!ctx) return NULL;
+    CGContextClearRect(ctx, CGRectMake(0, 0, 32, 32));
+    CGContextTranslateCTM(ctx, 0, 32);
+    CGContextScaleCTM(ctx, 1, -1);
+    CGContextSetShouldAntialias(ctx, false);
+    if (!left) {
+        CGContextTranslateCTM(ctx, 32, 0);
+        CGContextScaleCTM(ctx, -1, 1);
+    }
+
+    int top = 6, eyeDX = 0, eyeDY = 0;
+    EyeStyle eyes = EyeOpen;
+    if (mood == PHMoodIdle && i == 1) eyes = EyeBlink;
+    else if (mood == PHMoodThinking) eyeDX = 1;
+    else if (mood == PHMoodTyping) eyeDY = 1;
+    else if (mood == PHMoodHappy) eyes = EyeHappy;
+    else if (mood == PHMoodSad) eyes = EyeSad;
+    else if (mood == PHMoodSleeping) eyes = EyeClosed;
+
+    DrawMask(ctx, mood == PHMoodSad ? headDroop : headUpright, 13, 8, top);
+    DrawEyes(ctx, eyes, top, eyeDX, eyeDY);
+    DrawMouth(ctx, mood, top);
+    PixelRect(ctx, Outline, 6, top+9, 2, 1);
+    PixelRect(ctx, Outline, 21, top+9, 4, 1);
+
+    // Two paws curl over the edge in front of the face.
+    PixelRect(ctx, Outline, 0, 13, 9, 3);
+    PixelRect(ctx, Cream, 1, 14, 7, 1);
+    PixelRect(ctx, Outline, 0, 18, 9, 3);
+    PixelRect(ctx, Cream, 1, 19, 7, 1);
+
+    switch (mood) {
+        case PHMoodThinking:
+            PixelRect(ctx, Cream, 25, 5 - (int)(i % 3), 2, 2);
+            break;
+        case PHMoodHappy:
+            DrawStar(ctx, 26, 3);
+            break;
+        case PHMoodSad:
+            PixelRect(ctx, Tear, 11, top + 9 + (int)i, 1, 2);
+            break;
+        case PHMoodSleeping:
+            DrawZ(ctx, 24, 6 - (int)i);
+            break;
+        default:
+            break;
+    }
+
+    CGImageRef image = CGBitmapContextCreateImage(ctx);
+    CGContextRelease(ctx);
+    return image;
+}
+
+NSArray *PHPeekFrames(PHMood mood, BOOL leftSide) {
+    static NSArray *cache[PHMoodCount][2];
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        for (NSInteger m = 0; m < PHMoodCount; m++) {
+            for (NSInteger side = 0; side < 2; side++) {
+                NSMutableArray *poses = [NSMutableArray array];
+                for (unsigned i = 0; i < 6; i++) {
+                    CGImageRef image = MakePeekFrame((PHMood)m, i, side == 0);
+                    if (image) [poses addObject:CFBridgingRelease(image)];
+                }
+                cache[m][side] = poses.copy;
+            }
+        }
+    });
+    if (mood < 0 || mood >= PHMoodCount) mood = PHMoodIdle;
+    return cache[mood][leftSide ? 0 : 1];
+}
+
+void PHAnimatePeek(CALayer *cat, PHMood mood, double fps, BOOL reduceMotion, BOOL leftSide) {
+    if (!cat) return;
+    NSArray *frames = PHPeekFrames(mood, leftSide);
+    if (!frames.count) return;
+    [cat removeAnimationForKey:@"pet.frames"];
+    cat.contents = frames.firstObject;
+    if (reduceMotion) return;
+    CAKeyframeAnimation *cycle = [CAKeyframeAnimation animationWithKeyPath:@"contents"];
+    cycle.values = frames;
+    cycle.calculationMode = kCAAnimationDiscrete;
+    double rate = fps;
+    if (mood == PHMoodSleeping) rate = fps * 0.55;
+    else if (mood == PHMoodThinking) rate = fps * 0.8;
+    cycle.duration = frames.count / fmax(2., rate);
+    cycle.repeatCount = HUGE_VALF;
+    [cat addAnimation:cycle forKey:@"pet.frames"];
+}
+
 static NSUInteger FrameCount(PHMood mood) {
     switch (mood) {
         case PHMoodIdle: return 8;

@@ -73,6 +73,7 @@ static PHGeometry PetGeometry(PHSettings s, UIInterfaceOrientation orientation) 
     CGFloat side = MIN(s.size, MIN(g.canvas.width, g.canvas.height) - 2*edgeInset);
     if (side <= 0) return g;
     CGFloat x = edgeInset + s.x * (g.canvas.width - side - 2*edgeInset);
+    if (s.edge > 0.5) x = (s.edge < 1.5) ? 0 : MAX(0, g.canvas.width - side);
     CGFloat y = edgeInset + s.y * (g.canvas.height - side - 2*edgeInset);
     g.pet = CGRectMake(round(x*g.scale)/g.scale, round(y*g.scale)/g.scale, side, side);
     CGAffineTransform t = CGAffineTransformMakeTranslation(g.fixed.width/2, g.fixed.height/2);
@@ -106,6 +107,7 @@ static PHGeometry PetGeometry(PHSettings s, UIInterfaceOrientation orientation) 
     CGPoint _touchStart;
     NSTimeInterval _touchBegan;
     PHMood _animatedMood;
+    BOOL _peeking, _peekLeft;
     double _animatedFPS;
 }
 
@@ -222,6 +224,13 @@ static PHGeometry PetGeometry(PHSettings s, UIInterfaceOrientation orientation) 
     _touchActive = NO;
     if (_touchMoved) {
         [self moveToFixedCenter:point phase:UIGestureRecognizerStateEnded];
+    } else if (_settings.edge != 0) {
+        // Tapping the peeking cat pops it back onto the screen.
+        _dragging = NO;
+        _settings.edge = 0;
+        PHSaveFields(_settings, PHEdge);
+        if (![self layoutPet]) CFRunLoopStop(CFRunLoopGetMain());
+        [_petWindow celebrate];
     } else {
         // A tap does not move the cat: restore it and greet instead.
         _dragging = NO;
@@ -252,11 +261,17 @@ static PHGeometry PetGeometry(PHSettings s, UIInterfaceOrientation orientation) 
     }
     BOOL reduce = UIAccessibilityIsReduceMotionEnabled();
     PHMood mood = (PHMood)(NSInteger)_settings.action;
-    if (_animatedFPS != _settings.fps || _staticPose != reduce || _animatedMood != mood) {
+    BOOL peek = _settings.edge > 0.5;
+    BOOL peekLeft = _settings.edge < 1.5;
+    if (_animatedFPS != _settings.fps || _staticPose != reduce || _animatedMood != mood ||
+        _peeking != peek || _peekLeft != peekLeft) {
         _animatedFPS = _settings.fps;
         _staticPose = reduce;
         _animatedMood = mood;
-        PHAnimateCat(_cat, mood, _animatedFPS, reduce);
+        _peeking = peek;
+        _peekLeft = peekLeft;
+        if (peek) PHAnimatePeek(_cat, mood, _animatedFPS, reduce, peekLeft);
+        else PHAnimateCat(_cat, mood, _animatedFPS, reduce);
     }
     [CATransaction commit];
     unsigned currentID = self.contextID;
@@ -275,6 +290,7 @@ static PHGeometry PetGeometry(PHSettings s, UIInterfaceOrientation orientation) 
     if (phase == UIGestureRecognizerStateBegan) {
         _dragOrigin = CGPointMake(_settings.x, _settings.y);
         _dragging = YES;
+        if (_settings.edge != 0) _settings.edge = 0;   // dragging pulls it back out
     }
     if (!_dragging) return;
     if (phase == UIGestureRecognizerStateCancelled || phase == UIGestureRecognizerStateFailed) {
@@ -291,8 +307,12 @@ static PHGeometry PetGeometry(PHSettings s, UIInterfaceOrientation orientation) 
         _settings = PHSanitize(_settings);
         if (phase == UIGestureRecognizerStateEnded) {
             _dragging = NO;
+            // Released close to a side: tuck the cat onto that edge.
+            if (p.x < side * 0.5) _settings.edge = 1;
+            else if (p.x > _geometry.canvas.width - side * 0.5) _settings.edge = 2;
+            else _settings.edge = 0;
             ++_drops;
-            PHSaveFields(_settings, PHPosition);
+            PHSaveFields(_settings, PHPosition | PHEdge);
         }
     }
     if (![self layoutPet]) CFRunLoopStop(CFRunLoopGetMain());

@@ -711,14 +711,18 @@ static void PHSetLabelText(UILabel *label, NSString *text) {
     double fps = round(self.fpsSlider.value);
     BOOL reduceMotion = UIAccessibilityIsReduceMotionEnabled();
     PHMood mood = [self selectedMood];
+    BOOL peek = self.control.settings.edge > 0.5;
+    BOOL peekLeft = self.control.settings.edge < 1.5;
+    NSInteger signature = (NSInteger)mood + (peek ? 100 : 0) + (peek && !peekLeft ? 1000 : 0);
     if (!force && fabs(fps - self.previewFPS) < 0.5 && reduceMotion == self.previewReduceMotion &&
-        (NSInteger)mood == self.previewMood) {
+        signature == self.previewMood) {
         return;
     }
     self.previewFPS = fps;
     self.previewReduceMotion = reduceMotion;
-    self.previewMood = (NSInteger)mood;
-    PHAnimateCat(self.catLayer, mood, fps, reduceMotion);
+    self.previewMood = signature;
+    if (peek) PHAnimatePeek(self.catLayer, mood, fps, reduceMotion, peekLeft);
+    else PHAnimateCat(self.catLayer, mood, fps, reduceMotion);
 }
 
 - (void)updatePreviewAccessibility {

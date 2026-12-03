@@ -6,8 +6,9 @@ typedef NS_ENUM(uint32_t, PHOperation) { PHQuery = 1, PHApply, PHStop };
 typedef NS_OPTIONS(uint32_t, PHFields) {
     PHSize = 1 << 0, PHHorizontal = 1 << 1, PHVertical = 1 << 2, PHRate = 1 << 3,
     PHAction = 1 << 4,
+    PHEdge = 1 << 5,
     PHPosition = PHHorizontal | PHVertical,
-    PHAllFields = PHSize | PHPosition | PHRate | PHAction
+    PHAllFields = PHSize | PHPosition | PHRate | PHAction | PHEdge
 };
 typedef struct {
     uint32_t contextID; int32_t pid; PHSettings settings;
