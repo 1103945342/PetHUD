@@ -271,7 +271,7 @@ static CGImageRef MakePeekFrame(PHMood mood, unsigned i, BOOL left) CF_RETURNS_R
         CGContextScaleCTM(ctx, -1, 1);
     }
 
-    int top = 6, eyeDX = 0, eyeDY = 0;
+    int top = 5, eyeDX = 0, eyeDY = 0;
     EyeStyle eyes = EyeOpen;
     if (mood == PHMoodIdle && i == 1) eyes = EyeBlink;
     else if (mood == PHMoodThinking) eyeDX = 1;
@@ -280,17 +280,14 @@ static CGImageRef MakePeekFrame(PHMood mood, unsigned i, BOOL left) CF_RETURNS_R
     else if (mood == PHMoodSad) eyes = EyeSad;
     else if (mood == PHMoodSleeping) eyes = EyeClosed;
 
-    DrawMask(ctx, mood == PHMoodSad ? headDroop : headUpright, 13, 8, top);
+    // The head sits mostly off screen: only its inner half shows beside the edge.
+    CGContextSaveGState(ctx);
+    CGContextTranslateCTM(ctx, -10, 0);
+    DrawMask(ctx, mood == PHMoodSad ? headDroop : headUpright, 13, 5, top);
     DrawEyes(ctx, eyes, top, eyeDX, eyeDY);
     DrawMouth(ctx, mood, top);
-    PixelRect(ctx, Outline, 6, top+9, 2, 1);
-    PixelRect(ctx, Outline, 21, top+9, 4, 1);
-
-    // Two paws curl over the edge in front of the face.
-    PixelRect(ctx, Outline, 0, 13, 9, 3);
-    PixelRect(ctx, Cream, 1, 14, 7, 1);
-    PixelRect(ctx, Outline, 0, 18, 9, 3);
-    PixelRect(ctx, Cream, 1, 19, 7, 1);
+    PixelRect(ctx, Outline, 3, top+9, 2, 1);
+    PixelRect(ctx, Outline, 20, top+9, 4, 1);
 
     switch (mood) {
         case PHMoodThinking:
@@ -303,10 +300,20 @@ static CGImageRef MakePeekFrame(PHMood mood, unsigned i, BOOL left) CF_RETURNS_R
             PixelRect(ctx, Tear, 11, top + 9 + (int)i, 1, 2);
             break;
         case PHMoodSleeping:
-            DrawZ(ctx, 24, 6 - (int)i);
+            DrawZ(ctx, 23, 4 - (int)i);
             break;
         default:
             break;
+    }
+    CGContextRestoreGState(ctx);
+
+    // Two front paws reach in over the edge, in front of the chin.
+    for (int paw = 0; paw < 2; paw++) {
+        int y = 16 + paw * 4;
+        PixelRect(ctx, Outline, 0, y, 11, 3);
+        PixelRect(ctx, Cream, 1, y + 1, 9, 1);
+        PixelRect(ctx, Outline, 4, y + 1, 1, 1);
+        PixelRect(ctx, Outline, 8, y + 1, 1, 1);
     }
 
     CGImageRef image = CGBitmapContextCreateImage(ctx);
