@@ -307,13 +307,18 @@ static CGImageRef MakePeekFrame(PHMood mood, unsigned i, BOOL left) CF_RETURNS_R
     }
     CGContextRestoreGState(ctx);
 
-    // Two front paws reach in over the edge, in front of the chin.
+    // Two rounded paws, offset from each other, pressed against the chin.
+    static const int pawX[] = {1, 9};
+    static const int pawY[] = {16, 20};
     for (int paw = 0; paw < 2; paw++) {
-        int y = 16 + paw * 4;
-        PixelRect(ctx, Outline, 0, y, 11, 3);
-        PixelRect(ctx, Cream, 1, y + 1, 9, 1);
-        PixelRect(ctx, Outline, 4, y + 1, 1, 1);
-        PixelRect(ctx, Outline, 8, y + 1, 1, 1);
+        int x = pawX[paw], y = pawY[paw];
+        PixelRect(ctx, Outline, x+1, y, 5, 1);
+        PixelRect(ctx, Outline, x, y+1, 7, 3);
+        PixelRect(ctx, Outline, x+1, y+4, 5, 1);
+        PixelRect(ctx, Ginger, x+1, y+1, 5, 3);
+        PixelRect(ctx, Rose, x+2, y+2, 3, 1);
+        PixelRect(ctx, Outline, x+2, y+1, 1, 1);
+        PixelRect(ctx, Outline, x+4, y+1, 1, 1);
     }
 
     CGImageRef image = CGBitmapContextCreateImage(ctx);
