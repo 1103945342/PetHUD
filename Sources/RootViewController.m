@@ -70,6 +70,7 @@ static void PHSetLabelText(UILabel *label, NSString *text) {
 
 @property (nonatomic, strong) UILabel *toggleLabel;
 @property (nonatomic, strong) UISwitch *toggle;
+@property (nonatomic, strong) UISegmentedControl *touchMode;
 @property (nonatomic, strong) UIButton *restartButton;
 @property (nonatomic, strong) UIButton *stopButton;
 
@@ -260,7 +261,13 @@ static void PHSetLabelText(UILabel *label, NSString *text) {
     buttonRow.distribution = UIStackViewDistributionFillEqually;
     buttonRow.spacing = 12;
 
+    self.touchMode = [[UISegmentedControl alloc] initWithItems:@[@"摸猫", @"穿透"]];
+    self.touchMode.accessibilityLabel = @"触摸方式";
+    self.touchMode.accessibilityIdentifier = @"pethud.touchMode";
+    [self.touchMode addTarget:self action:@selector(modeChanged:) forControlEvents:UIControlEventValueChanged];
+    self.touchMode.accessibilityHint = @"摸猫时可轻点或拖动；穿透时可操作猫下面的内容。";
     [self addSectionTitled:@"显示" views:@[ toggleRow, buttonRow ]];
+    [self addSectionTitled:@"触摸方式" views:@[ self.touchMode ]];
 }
 
 - (void)addAppearanceSection {
@@ -430,6 +437,8 @@ static void PHSetLabelText(UILabel *label, NSString *text) {
     self.toggle.on = shown;
     self.suppressToggleAction = NO;
 
+    self.touchMode.selectedSegmentIndex = control.isInteractive ? 0 : 1;
+    self.touchMode.enabled = !busy;
     self.toggle.enabled = !busy;
     self.restartButton.enabled = !busy && (state == PHStateRunning || state == PHStateError);
     self.stopButton.enabled = !busy && (state == PHStateRunning || state == PHStateStarting ||
@@ -489,6 +498,11 @@ static void PHSetLabelText(UILabel *label, NSString *text) {
     if (self.control.state != before) {
         [self reloadFromControl];
     }
+}
+
+- (void)modeChanged:(UISegmentedControl *)sender {
+    if (self.applyPending) [self applyNow];
+    self.control.interactive = sender.selectedSegmentIndex == 0;
 }
 
 - (void)restartTapped {

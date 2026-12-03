@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #import "PHCat.h"
+#import "PHPetWindow.h"
 #import "PHSession.h"
 #import <UIKit/UIKit.h>
 #import <dlfcn.h>
@@ -28,17 +29,45 @@
 - (void)invalidate;
 @end
 
-// Fail closed if a version lacks the compositor's ignore-hit-test option.
 static NSString *CAOption(const char *name) {
     CFStringRef const *address = dlsym(RTLD_DEFAULT, name);
     return address ? (__bridge NSString *)*address : nil;
 }
 
+typedef struct {
+    CGSize fixed, canvas;
+    CGRect pet;
+    CGFloat angle, scale;
+    CGAffineTransform toFixed;
+} PHGeometry;
+static const CGFloat edgeInset = 4;
+
+static PHGeometry PetGeometry(PHSettings s, UIInterfaceOrientation orientation) {
+    UIScreen *screen = UIScreen.mainScreen;
+    PHGeometry g = {.fixed = screen.fixedCoordinateSpace.bounds.size, .scale = screen.scale};
+    if (g.fixed.width <= 0 || g.fixed.height <= 0 || g.scale <= 0) return g;
+    g.canvas = UIInterfaceOrientationIsLandscape(orientation) ? CGSizeMake(g.fixed.height, g.fixed.width) : g.fixed;
+    switch (orientation) {
+        case UIInterfaceOrientationLandscapeLeft: g.angle = -M_PI_2; break;
+        case UIInterfaceOrientationLandscapeRight: g.angle = M_PI_2; break;
+        case UIInterfaceOrientationPortraitUpsideDown: g.angle = M_PI; break;
+        default: break;
+    }
+    CGFloat side = MIN(s.size, MIN(g.canvas.width, g.canvas.height) - 2*edgeInset);
+    if (side <= 0) return g;
+    CGFloat x = edgeInset + s.x * (g.canvas.width - side - 2*edgeInset);
+    CGFloat y = edgeInset + s.y * (g.canvas.height - side - 2*edgeInset);
+    g.pet = CGRectMake(round(x*g.scale)/g.scale, round(y*g.scale)/g.scale, side, side);
+    CGAffineTransform t = CGAffineTransformMakeTranslation(g.fixed.width/2, g.fixed.height/2);
+    t = CGAffineTransformRotate(t, g.angle);
+    g.toFixed = CGAffineTransformTranslate(t, -g.canvas.width/2, -g.canvas.height/2);
+    return g;
+}
+
 @interface PHOverlay : NSObject
 @property (readonly) unsigned contextID;
-@property (readonly) PHSettings settings;
-- (BOOL)open;
-- (void)apply:(PHSettings)settings;
+- (BOOL)openInteractive:(BOOL)interactive;
+- (BOOL)handle:(PHOperation)op settings:(PHSettings)settings fields:(PHFields)fields report:(PHReport *)report;
 - (void)close;
 @end
 
@@ -46,110 +75,100 @@ static NSString *CAOption(const char *name) {
     id<PHDrawingContext> _context;
     id<PHWindowHost> _host;
     id<PHOrientationSource> _orientationObserver;
-    UIInterfaceOrientation _orientation;
+    PHPetWindow *_petWindow;
     CALayer *_root, *_plane, *_cat;
-    CGFloat _scale;
+    UIInterfaceOrientation _orientation;
+    PHSettings _settings;
+    PHGeometry _geometry;
+    unsigned _registeredID;
+    uint32_t _drops;
+    CGPoint _dragOrigin;
+    BOOL _dragging, _staticPose, _closed;
     double _animatedFPS;
-    BOOL _staticPose;
 }
 
 - (unsigned)contextID {
+    if (_petWindow) return _petWindow.contextID;
     if ([_context respondsToSelector:@selector(valid)] && ![_context valid]) return 0;
     return _context.contextId;
 }
 
-- (BOOL)open {
-    Class<PHDrawingContext> contextClass = (Class)NSClassFromString(@"CAContext");
-    dlopen("/System/Library/PrivateFrameworks/SpringBoardServices.framework/SpringBoardServices", RTLD_LAZY | RTLD_LOCAL);
-    Class hostClass = NSClassFromString(@"SBSAccessibilityWindowHostingController");
-    NSString *hitTest = CAOption("kCAContextIgnoresHitTest");
+- (BOOL)makePassiveCanvas {
+    Class<PHDrawingContext> cls = (Class)NSClassFromString(@"CAContext");
+    NSString *ignoreHit = CAOption("kCAContextIgnoresHitTest");
     NSString *displayable = CAOption("kCAContextDisplayable");
-    if (!hitTest || !displayable || ![contextClass respondsToSelector:@selector(remoteContextWithOptions:)] ||
-        ![hostClass instancesRespondToSelector:@selector(registerWindowWithContextID:atLevel:)]) return NO;
-    _context = [contextClass remoteContextWithOptions:@{hitTest:@YES, displayable:@NO}];
+    if (!ignoreHit || !displayable || ![cls respondsToSelector:@selector(remoteContextWithOptions:)]) return NO;
+    _context = [cls remoteContextWithOptions:@{ignoreHit:@YES, displayable:@NO}];
     if (![_context respondsToSelector:@selector(setLayer:)] || ![_context respondsToSelector:@selector(contextId)]) return NO;
-    _host = [[hostClass alloc] init];
-    if (!_host) return NO;
     _root = [CALayer layer];
     _root.anchorPoint = CGPointZero;
     _root.position = CGPointZero;
     _root.masksToBounds = YES;
     _plane = [CALayer layer];
     _cat = PHNewCatLayer();
-    if (!_cat.contents) return NO;
     [_root addSublayer:_plane];
     [_plane addSublayer:_cat];
+    _context.layer = _root;
+    return _cat.contents != nil;
+}
+
+- (BOOL)openInteractive:(BOOL)interactive {
+    if (interactive && ![PHPetWindow prepareApplication]) return NO;
     _orientation = UIInterfaceOrientationPortrait;
     _settings = PHLoadSettings();
+    dlopen("/System/Library/PrivateFrameworks/SpringBoardServices.framework/SpringBoardServices", RTLD_LAZY | RTLD_LOCAL);
+    Class cls = NSClassFromString(@"SBSAccessibilityWindowHostingController");
+    if (![cls instancesRespondToSelector:@selector(registerWindowWithContextID:atLevel:)]) return NO;
+    _host = [[cls alloc] init];
+    if (!_host) return NO;
+    if (interactive) {
+        PHGeometry g = PetGeometry(_settings, _orientation);
+        if (CGRectIsEmpty(g.pet)) return NO;
+        _petWindow = [[PHPetWindow alloc] initWithFrame:g.pet];
+        _cat = _petWindow.cat;
+        if (!_cat.contents) return NO;
+        __weak PHOverlay *weakSelf = self;
+        _petWindow.move = ^(CGPoint center, UIGestureRecognizerState phase) {
+            [weakSelf moveToFixedCenter:center phase:phase];
+        };
+    } else if (![self makePassiveCanvas]) return NO;
+    if (![self layoutPet]) return NO;
     dlopen("/System/Library/PrivateFrameworks/FrontBoardServices.framework/FrontBoardServices", RTLD_LAZY | RTLD_LOCAL);
-    Class orientClass = NSClassFromString(@"FBSOrientationObserver");
-    if ([orientClass instancesRespondToSelector:@selector(setHandler:)]) {
-        _orientationObserver = [[orientClass alloc] init];
-        __weak typeof(self) weakSelf = self;
+    Class orientationClass = NSClassFromString(@"FBSOrientationObserver");
+    if ([orientationClass instancesRespondToSelector:@selector(setHandler:)]) {
+        _orientationObserver = [[orientationClass alloc] init];
+        __weak PHOverlay *weakSelf = self;
         [_orientationObserver setHandler:^(id<PHOrientationUpdate> update) {
             if (![update respondsToSelector:@selector(orientation)]) return;
             NSInteger value = update.orientation;
             dispatch_async(dispatch_get_main_queue(), ^{ [weakSelf useOrientation:value]; });
         }];
-        if ([_orientationObserver respondsToSelector:@selector(activeInterfaceOrientation)]) {
-            [self useOrientation:_orientationObserver.activeInterfaceOrientation];
-        }
+        if ([_orientationObserver respondsToSelector:@selector(activeInterfaceOrientation)]) [self useOrientation:_orientationObserver.activeInterfaceOrientation];
     }
-    [self apply:_settings];
-    if (_scale <= 0) return NO;
-    _context.layer = _root;
-    [CATransaction flush];
-    unsigned contextId = self.contextID;
-    if (!contextId) return NO;
-    // Ordinary applications and SpringBoard own the input; this process has
-    // no UIApplication, UIWindow, event handler, or HID connection.
-    [_host registerWindowWithContextID:contextId atLevel:UIWindowLevelStatusBar - 1.0];
-    [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(screenChanged:)
-          name:UIScreenModeDidChangeNotification object:nil];
-    [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(screenChanged:)
-          name:UIAccessibilityReduceMotionStatusDidChangeNotification object:nil];
-    return YES;
+    NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
+    [center addObserver:self selector:@selector(screenChanged:) name:UIScreenModeDidChangeNotification object:nil];
+    [center addObserver:self selector:@selector(screenChanged:) name:UIAccessibilityReduceMotionStatusDidChangeNotification object:nil];
+    return self.contextID != 0;
 }
 
-- (void)useOrientation:(NSInteger)value {
-    UIInterfaceOrientation orientation = (UIInterfaceOrientation)value;
-    if (orientation == _orientation ||
-        !(UIInterfaceOrientationIsPortrait(orientation) || UIInterfaceOrientationIsLandscape(orientation))) return;
-    _orientation = orientation;
-    [self apply:_settings];
-}
-
-- (void)screenChanged:(NSNotification *)note {
-    (void)note;
-    dispatch_async(dispatch_get_main_queue(), ^{ [self apply:self->_settings]; });
-}
-
-- (void)apply:(PHSettings)settings {
-    _settings = PHSanitize(settings);
-    UIScreen *screen = UIScreen.mainScreen;
-    CGSize fixed = screen.fixedCoordinateSpace.bounds.size;
-    CGFloat scale = screen.scale;
-    if (fixed.width <= 0 || fixed.height <= 0 || scale <= 0) return;
-    _scale = scale;
-    BOOL landscape = UIInterfaceOrientationIsLandscape(_orientation);
-    CGSize available = landscape ? CGSizeMake(fixed.height, fixed.width) : fixed;
-    CGFloat angle = 0;
-    if (_orientation == UIInterfaceOrientationLandscapeLeft) angle = -M_PI_2;
-    else if (_orientation == UIInterfaceOrientationLandscapeRight) angle = M_PI_2;
-    else if (_orientation == UIInterfaceOrientationPortraitUpsideDown) angle = M_PI;
-    CGFloat inset = 4;
-    CGFloat side = fmin(_settings.size, fmin(available.width, available.height) - 2*inset);
-    CGFloat x = inset + _settings.x * (available.width - side - 2*inset);
-    CGFloat y = inset + _settings.y * (available.height - side - 2*inset);
+- (BOOL)layoutPet {
+    if (_closed) return NO;
+    PHGeometry g = PetGeometry(_settings, _orientation);
+    if (CGRectIsEmpty(g.pet)) return NO;
+    _geometry = g;
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
-    _root.bounds = (CGRect){CGPointZero, fixed};
-    _root.contentsScale = _plane.contentsScale = _cat.contentsScale = scale;
-    _plane.bounds = (CGRect){CGPointZero, available};
-    _plane.position = CGPointMake(fixed.width/2., fixed.height/2.);
-    _plane.affineTransform = CGAffineTransformMakeRotation(angle);
-    _cat.bounds = CGRectMake(0, 0, side, side);
-    _cat.position = CGPointMake(round(x * scale)/scale + side/2., round(y * scale)/scale + side/2.);
+    BOOL placed = YES;
+    if (_petWindow) {
+        placed = [_petWindow placeInFrame:CGRectApplyAffineTransform(g.pet, g.toFixed) rotation:g.angle];
+    } else {
+        _root.bounds = (CGRect){CGPointZero,g.fixed};
+        _root.contentsScale = _plane.contentsScale = _cat.contentsScale = g.scale;
+        _plane.bounds = (CGRect){CGPointZero,g.canvas};
+        _plane.position = CGPointMake(g.fixed.width/2, g.fixed.height/2);
+        _plane.affineTransform = CGAffineTransformMakeRotation(g.angle);
+        _cat.frame = g.pet;
+    }
     BOOL reduce = UIAccessibilityIsReduceMotionEnabled();
     if (_animatedFPS != _settings.fps || _staticPose != reduce) {
         _animatedFPS = _settings.fps;
@@ -157,26 +176,84 @@ static NSString *CAOption(const char *name) {
         PHAnimateCat(_cat, _animatedFPS, reduce);
     }
     [CATransaction commit];
+    unsigned currentID = self.contextID;
+    if (!placed || !currentID) return NO;
+    if (_registeredID != currentID) {
+        [CATransaction flush];
+        if (_registeredID && [_host respondsToSelector:@selector(unregisterWindowWithContextID:)]) [_host unregisterWindowWithContextID:_registeredID];
+        [_host registerWindowWithContextID:currentID atLevel:UIWindowLevelStatusBar-1.0];
+        _registeredID = currentID;
+    }
+    return YES;
 }
 
-- (PHReport)report {
-    CGRect frame = _cat.frame;
-    CGSize canvas = _plane.bounds.size;
+- (void)moveToFixedCenter:(CGPoint)fixedCenter phase:(UIGestureRecognizerState)phase {
+    if (_closed) return;
+    if (phase == UIGestureRecognizerStateBegan) {
+        _dragOrigin = CGPointMake(_settings.x, _settings.y);
+        _dragging = YES;
+    }
+    if (!_dragging) return;
+    if (phase == UIGestureRecognizerStateCancelled || phase == UIGestureRecognizerStateFailed) {
+        _settings.x = _dragOrigin.x;
+        _settings.y = _dragOrigin.y;
+        _dragging = NO;
+    } else {
+        CGPoint p = CGPointApplyAffineTransform(fixedCenter, CGAffineTransformInvert(_geometry.toFixed));
+        CGFloat side = _geometry.pet.size.width;
+        CGFloat dx = _geometry.canvas.width - side - 2*edgeInset;
+        CGFloat dy = _geometry.canvas.height - side - 2*edgeInset;
+        if (dx > 0) _settings.x = (p.x-side/2-edgeInset)/dx;
+        if (dy > 0) _settings.y = (p.y-side/2-edgeInset)/dy;
+        _settings = PHSanitize(_settings);
+        if (phase == UIGestureRecognizerStateEnded) {
+            _dragging = NO;
+            ++_drops;
+            PHSaveFields(_settings, PHPosition);
+        }
+    }
+    if (![self layoutPet]) CFRunLoopStop(CFRunLoopGetMain());
+}
+
+- (void)useOrientation:(NSInteger)value {
+    UIInterfaceOrientation orientation = (UIInterfaceOrientation)value;
+    if (_closed || orientation == _orientation || !(UIInterfaceOrientationIsPortrait(orientation) || UIInterfaceOrientationIsLandscape(orientation))) return;
+    if (_dragging) [_petWindow cancelDrag];
+    _orientation = orientation;
+    if (![self layoutPet]) CFRunLoopStop(CFRunLoopGetMain());
+}
+
+- (void)screenChanged:(NSNotification *)note {
+    (void)note;
+    dispatch_async(dispatch_get_main_queue(), ^{ if (!self->_closed && ![self layoutPet]) CFRunLoopStop(CFRunLoopGetMain()); });
+}
+
+- (BOOL)handle:(PHOperation)op settings:(PHSettings)settings fields:(PHFields)fields report:(PHReport *)out {
+    if (op == PHApply) {
+        if (_dragging && (fields & (PHSize|PHPosition))) [_petWindow cancelDrag];
+        _settings = PHMergeFields(_settings, settings, fields);
+        if (![self layoutPet]) return NO;
+    }
+    CGRect frame = _geometry.pet;
     CAKeyframeAnimation *animation = (id)[_cat animationForKey:@"pet.frames"];
-    return (PHReport){.contextID=self.contextID, .pid=getpid(), .settings=_settings,
+    *out = (PHReport){.contextID=self.contextID, .pid=getpid(), .settings=_settings,
         .left=frame.origin.x, .top=frame.origin.y, .width=frame.size.width, .height=frame.size.height,
-        .canvasWidth=canvas.width, .canvasHeight=canvas.height,
-        .frames=animation ? (uint32_t)animation.values.count : 1};
+        .canvasWidth=_geometry.canvas.width, .canvasHeight=_geometry.canvas.height,
+        .frames=animation ? (uint32_t)animation.values.count : 1,
+        .interactive=_petWindow != nil, .taps=(uint32_t)_petWindow.tapCount, .drags=_drops, .dragging=_dragging};
+    return YES;
 }
 
 - (void)close {
-    [[NSNotificationCenter defaultCenter] removeObserver:self];
+    _closed = YES;
+    [NSNotificationCenter.defaultCenter removeObserver:self];
     [_orientationObserver setHandler:nil];
     if ([_orientationObserver respondsToSelector:@selector(invalidate)]) [_orientationObserver invalidate];
     _orientationObserver = nil;
-    if ([_host respondsToSelector:@selector(unregisterWindowWithContextID:)] && self.contextID) {
-        [_host unregisterWindowWithContextID:self.contextID];
-    }
+    if (_registeredID && [_host respondsToSelector:@selector(unregisterWindowWithContextID:)]) [_host unregisterWindowWithContextID:_registeredID];
+    _registeredID = 0;
+    [_petWindow close];
+    _petWindow = nil;
     if ([_context respondsToSelector:@selector(setLayer:)]) _context.layer = nil;
     if ([_context respondsToSelector:@selector(invalidate)]) [_context invalidate];
     _context = nil;
@@ -199,22 +276,19 @@ static dispatch_source_t WatchOwnExecutable(void) {
     return watch;
 }
 
-int PHRunHUD(void) {
+int PHRunHUD(BOOL interactive) {
     NSError *error = nil;
-    // The listener must hold the instance lock even before a context is created.
     __attribute__((objc_precise_lifetime)) PHListener *listener = [[PHListener alloc] initWithError:&error];
     if (!listener) return error.code == EWOULDBLOCK ? 75 : 73;
     PHOverlay *overlay = [PHOverlay new];
     @try {
-        if (![overlay open]) return 69;
-        if (![listener listenWithHandler:^BOOL(PHOperation op, PHSettings s, PHReport *report) {
-            if (op == PHApply) [overlay apply:s];
-            *report = [overlay report];
-            return op != PHApply || report->contextID != 0;
+        if (![overlay openInteractive:interactive]) return interactive ? 68 : 69;
+        if (![listener listenWithHandler:^BOOL(PHOperation op, PHSettings s, PHFields fields, PHReport *out) {
+            return [overlay handle:op settings:s fields:fields report:out];
         } error:&error]) return 73;
-        os_log(OS_LOG_DEFAULT, "PetHUD ready: context=%{public}u pid=%{public}d", overlay.contextID, getpid());
+        os_log(OS_LOG_DEFAULT, "PetHUD ready: context=%{public}u interactive=%d", overlay.contextID, interactive);
         dispatch_source_t watch = WatchOwnExecutable();
-        CFRunLoopSourceContext hold = {.perform = HoldRunLoop};
+        CFRunLoopSourceContext hold = {.perform=HoldRunLoop};
         CFRunLoopSourceRef source = CFRunLoopSourceCreate(NULL, 0, &hold);
         CFRunLoopAddSource(CFRunLoopGetMain(), source, kCFRunLoopDefaultMode);
         CFRunLoopRun();
@@ -222,10 +296,8 @@ int PHRunHUD(void) {
         CFRelease(source);
         if (watch) dispatch_source_cancel(watch);
     } @catch (NSException *exception) {
-        os_log_error(OS_LOG_DEFAULT, "PetHUD could not host the context: %{public}@", exception.name);
-        return 69;
-    } @finally {
-        [overlay close];
-    }
+        os_log_error(OS_LOG_DEFAULT, "PetHUD window error: %{public}@ %{public}@", exception.name, exception.reason);
+        return interactive ? 68 : 69;
+    } @finally { [overlay close]; }
     return 0;
 }

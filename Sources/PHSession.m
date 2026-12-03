@@ -32,16 +32,48 @@ static double Setting(NSDictionary *dict, NSString *key, double fallback) {
     return [n isKindOfClass:NSNumber.class] ? [n doubleValue] : fallback;
 }
 
-PHSettings PHLoadSettings(void) {
-    NSDictionary *p = [NSUserDefaults.standardUserDefaults dictionaryForKey:@"PetHUD.settings.1"];
-    PHSettings d = PHDefaultSettings();
-    return PHSanitize((PHSettings){Setting(p, @"size", d.size), Setting(p, @"x", d.x),
-                                   Setting(p, @"y", d.y), Setting(p, @"fps", d.fps)});
+PHFields PHChangedFields(PHSettings old, PHSettings updated) {
+    PHFields fields = 0;
+    if (old.size != updated.size) fields |= PHSize;
+    if (old.x != updated.x) fields |= PHHorizontal;
+    if (old.y != updated.y) fields |= PHVertical;
+    if (old.fps != updated.fps) fields |= PHRate;
+    return fields;
 }
 
-void PHSaveSettings(PHSettings s) {
-    [NSUserDefaults.standardUserDefaults setObject:@{@"size":@(s.size), @"x":@(s.x),
-               @"y":@(s.y), @"fps":@(s.fps)} forKey:@"PetHUD.settings.1"];
+PHSettings PHMergeFields(PHSettings base, PHSettings updated, PHFields fields) {
+    if (fields & PHSize) base.size = updated.size;
+    if (fields & PHHorizontal) base.x = updated.x;
+    if (fields & PHVertical) base.y = updated.y;
+    if (fields & PHRate) base.fps = updated.fps;
+    return PHSanitize(base);
+}
+
+// Both processes use the same preferences domain. Separate keys let the helper
+// persist a drop without overwriting a slider edited concurrently by the panel.
+static CFStringRef const domain = CFSTR("com.demo.pethud");
+PHSettings PHLoadSettings(void) {
+    CFPreferencesAppSynchronize(domain);
+    CFDictionaryRef values = CFPreferencesCopyMultiple(NULL, domain, kCFPreferencesCurrentUser, kCFPreferencesAnyHost);
+    NSDictionary *p = CFBridgingRelease(values);
+    NSDictionary *legacy = p[@"PetHUD.settings.1"];
+    if (![legacy isKindOfClass:NSDictionary.class]) legacy = nil;
+    PHSettings d = PHDefaultSettings();
+    return PHSanitize((PHSettings){Setting(p,@"pet.size",Setting(legacy,@"size",d.size)),
+                                   Setting(p,@"pet.x",Setting(legacy,@"x",d.x)),
+                                   Setting(p,@"pet.y",Setting(legacy,@"y",d.y)),
+                                   Setting(p,@"pet.fps",Setting(legacy,@"fps",d.fps))});
+}
+
+void PHSaveFields(PHSettings s, PHFields fields) {
+    NSMutableDictionary *changes = [NSMutableDictionary dictionaryWithCapacity:4];
+    if (fields & PHSize) changes[@"pet.size"] = @(s.size);
+    if (fields & PHHorizontal) changes[@"pet.x"] = @(s.x);
+    if (fields & PHVertical) changes[@"pet.y"] = @(s.y);
+    if (fields & PHRate) changes[@"pet.fps"] = @(s.fps);
+    if (!changes.count) return;
+    CFPreferencesSetMultiple((__bridge CFDictionaryRef)changes, NULL, domain, kCFPreferencesCurrentUser, kCFPreferencesAnyHost);
+    CFPreferencesAppSynchronize(domain);
 }
 
 // A short address for sockaddr_un. Only the owner can traverse this directory.
@@ -74,8 +106,8 @@ static struct sockaddr_un Address(void) {
     return address;
 }
 
-static const uint32_t wireVersion = 0x50485431; // PHT1
-struct Message { uint32_t version, operation; PHSettings settings; };
+static const uint32_t wireVersion = 0x50485432; // PHT2
+struct Message { uint32_t version, operation, fields, reserved; PHSettings settings; };
 struct Reply { uint32_t version, ok; PHReport report; };
 
 static BOOL SameUser(int fd) {
@@ -131,14 +163,14 @@ static BOOL Connect(int fd) {
     return fcntl(fd, F_SETFL, flags & ~O_NONBLOCK) == 0;
 }
 
-BOOL PHRequest(PHOperation op, PHSettings settings, PHReport *result) {
+BOOL PHRequest(PHOperation op, PHSettings settings, PHFields fields, PHReport *result) {
     int directory = SecureDirectory(NO);
     if (directory < 0) return NO;
     close(directory);
     int fd = socket(AF_UNIX, SOCK_STREAM, 0);
     if (fd < 0) return NO;
     BoundIO(fd);
-    struct Message msg = {wireVersion, op, settings};
+    struct Message msg = {.version = wireVersion, .operation = op, .fields = fields, .settings = settings};
     struct Reply reply = {0};
     BOOL ok = Connect(fd) && SameUser(fd) && Transfer(fd, &msg, sizeof(msg), YES)
               && Transfer(fd, &reply, sizeof(reply), NO);
@@ -153,7 +185,7 @@ BOOL PHRequest(PHOperation op, PHSettings settings, PHReport *result) {
     return YES;
 }
 
-int PHSpawnHUD(pid_t *childPID) {
+int PHSpawnHUD(BOOL interactive, pid_t *childPID) {
     NSString *path = NSBundle.mainBundle.executablePath;
     if (!path.length) return ENOENT;
     posix_spawnattr_t attr;
@@ -168,7 +200,8 @@ int PHSpawnHUD(pid_t *childPID) {
             error = posix_spawn_file_actions_addopen(&actions, fd, "/dev/null", fd ? O_WRONLY : O_RDONLY, 0);
         }
         if (!error) {
-            char *args[] = {(char *)path.fileSystemRepresentation, (char *)"--hud", NULL};
+            char *args[] = {(char *)path.fileSystemRepresentation,
+                            (char *)(interactive ? "--hud-touch" : "--hud"), NULL};
             error = posix_spawn(childPID, args[0], &actions, &attr, args, *_NSGetEnviron());
         }
         posix_spawn_file_actions_destroy(&actions);
@@ -223,9 +256,11 @@ static BOOL Fail(NSError **error) {
             struct Message msg = {0};
             __block struct Reply reply = {.version = wireVersion};
             if (SameUser(client) && Transfer(client, &msg, sizeof(msg), NO) && msg.version == wireVersion &&
-                msg.operation >= PHQuery && msg.operation <= PHStop) {
+                msg.operation >= PHQuery && msg.operation <= PHStop &&
+                (msg.fields & ~PHAllFields) == 0 &&
+                (msg.operation == PHApply ? msg.fields != 0 : msg.fields == 0)) {
                 dispatch_sync(dispatch_get_main_queue(), ^{
-                    reply.ok = handler((PHOperation)msg.operation, msg.settings, &reply.report);
+                    reply.ok = handler((PHOperation)msg.operation, msg.settings, msg.fields, &reply.report);
                 });
             }
             Transfer(client, &reply, sizeof(reply), YES);

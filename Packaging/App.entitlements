@@ -21,7 +21,7 @@
 <dict>
 	<key>application-identifier</key>
 	<string>com.demo.pethud</string>
-	<!-- PetHUD publishes a draw-only Core Animation context to the HUD host. -->
+	<!-- The host displays PetHUD's own cat context. UIKit handles window input. -->
 	<key>com.apple.springboard.accessibility-window-hosting</key>
 	<true/>
 	<key>com.apple.QuartzCore.displayable-context</key>

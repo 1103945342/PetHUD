@@ -2,26 +2,30 @@
 #import "PHControl.h"
 #import <stdint.h>
 
-// Fixed-size, app-private local messages. Both endpoints are this executable.
 typedef NS_ENUM(uint32_t, PHOperation) { PHQuery = 1, PHApply, PHStop };
+typedef NS_OPTIONS(uint32_t, PHFields) {
+    PHSize = 1 << 0, PHHorizontal = 1 << 1, PHVertical = 1 << 2, PHRate = 1 << 3,
+    PHPosition = PHHorizontal | PHVertical, PHAllFields = PHSize | PHPosition | PHRate
+};
 typedef struct {
     uint32_t contextID; int32_t pid; PHSettings settings;
-    double left, top, width, height;   // actual layer frame, in oriented points
+    double left, top, width, height;   // cat rect in oriented screen points
     double canvasWidth, canvasHeight;
-    uint32_t frames;                  // 1 for a static pose
+    uint32_t frames, interactive, taps, drags, dragging;
 } PHReport;
-typedef BOOL (^PHRequestHandler)(PHOperation, PHSettings, PHReport *);
+typedef BOOL (^PHRequestHandler)(PHOperation, PHSettings, PHFields, PHReport *);
 
 PHSettings PHSanitize(PHSettings settings);
+PHFields PHChangedFields(PHSettings old, PHSettings updated);
+PHSettings PHMergeFields(PHSettings base, PHSettings updated, PHFields fields);
 PHSettings PHLoadSettings(void);
-void PHSaveSettings(PHSettings settings);
-BOOL PHRequest(PHOperation operation, PHSettings settings, PHReport *report);
-int PHSpawnHUD(pid_t *childPID);  // Returns a posix_spawn error or zero.
+void PHSaveFields(PHSettings settings, PHFields fields);
+BOOL PHRequest(PHOperation operation, PHSettings settings, PHFields fields, PHReport *report);
+int PHSpawnHUD(BOOL interactive, pid_t *childPID);
 
-// Owns the per-user instance lock throughout its lifetime.
 @interface PHListener : NSObject
 - (instancetype)initWithError:(NSError **)error;
 - (BOOL)listenWithHandler:(PHRequestHandler)handler error:(NSError **)error;
 @end
 
-int PHRunHUD(void);
+int PHRunHUD(BOOL interactive);

@@ -34,17 +34,20 @@ static void RemoveSavedSceneState(void) {
 
 int main(int argc, char *argv[]) {
     @autoreleasepool {
-        if (argc == 2 && strcmp(argv[1], "--hud") == 0) return PHRunHUD();
+        if (argc == 2 && strcmp(argv[1], "--hud") == 0) return PHRunHUD(NO);
+        if (argc == 2 && strcmp(argv[1], "--hud-touch") == 0) return PHRunHUD(YES);
         if (argc == 2 && strcmp(argv[1], "--hud-status") == 0) {
             PHReport r = {0};
-            if (!PHRequest(PHQuery, PHDefaultSettings(), &r)) {
+            if (!PHRequest(PHQuery, PHDefaultSettings(), 0, &r)) {
                 puts("{\"running\":false}");
                 return 1;
             }
-            printf("{\"running\":%s,\"pid\":%d,\"context\":%u,\"size\":%.0f,\"x\":%.3f,\"y\":%.3f,\"fps\":%.0f,"
-                   "\"frame\":[%.1f,%.1f,%.1f,%.1f],\"canvas\":[%.1f,%.1f],\"frames\":%u}\n",
+            printf("{\"running\":%s,\"pid\":%d,\"context\":%u,\"size\":%.0f,\"x\":%.4f,\"y\":%.4f,\"fps\":%.0f,"
+                   "\"frame\":[%.1f,%.1f,%.1f,%.1f],\"canvas\":[%.1f,%.1f],\"frames\":%u,"
+                   "\"interactive\":%s,\"taps\":%u,\"drags\":%u,\"dragging\":%s}\n",
                    r.contextID ? "true" : "false", r.pid, r.contextID, r.settings.size, r.settings.x, r.settings.y,
-                   r.settings.fps, r.left, r.top, r.width, r.height, r.canvasWidth, r.canvasHeight, r.frames);
+                   r.settings.fps, r.left, r.top, r.width, r.height, r.canvasWidth, r.canvasHeight, r.frames,
+                   r.interactive ? "true" : "false", r.taps, r.drags, r.dragging ? "true" : "false");
             return r.contextID ? 0 : 1;
         }
         RemoveSavedSceneState();

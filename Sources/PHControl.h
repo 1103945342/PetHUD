@@ -19,6 +19,7 @@ FOUNDATION_EXPORT NSNotificationName const PHControlDidChangeNotification;
 @property (nonatomic, readonly) PHState state;
 @property (nonatomic, readonly, copy) NSString *statusText;
 @property (nonatomic, readonly) PHSettings settings;
+@property (nonatomic, getter=isInteractive) BOOL interactive;
 - (void)start;
 - (void)stop;
 - (void)restart;
