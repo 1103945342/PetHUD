@@ -254,8 +254,8 @@ static CGImageRef MakeFrame(PHMood mood, unsigned i) CF_RETURNS_RETAINED {
     return image;
 }
 
-// Half a head peeking in from the edge, drawn at 2× so the visible half of the
-// face still reads. The outer half stays off screen and nothing else is drawn.
+// Half a head peeking in from the edge at the same scale as the full cat. The
+// outer half stays off screen and nothing else is drawn.
 static CGImageRef MakePeekFrame(PHMood mood, unsigned i, BOOL left) CF_RETURNS_RETAINED {
     CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
     CGContextRef ctx = CGBitmapContextCreate(NULL, 32, 32, 8, 32*4, space,
@@ -283,10 +283,9 @@ static CGImageRef MakePeekFrame(PHMood mood, unsigned i, BOOL left) CF_RETURNS_R
         default: break;
     }
 
-    // Twice the normal head, shifted so a little more than half stays outside.
+    // Original head size, shifted so a little more than half stays outside.
     CGContextSaveGState(ctx);
-    CGContextTranslateCTM(ctx, -24, -7);
-    CGContextScaleCTM(ctx, 2, 2);
+    CGContextTranslateCTM(ctx, -12, 3);
     DrawMask(ctx, mood == PHMoodSad ? headDroop : headUpright, 13, 5, top);
     DrawEyes(ctx, eyes, top, eyeDX, eyeDY);
     DrawMouth(ctx, mood, top);
