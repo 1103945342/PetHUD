@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-#import "PHCat.h"
+#import "PHCharacter.h"
 #import <CoreGraphics/CoreGraphics.h>
 #import <math.h>
 
@@ -321,7 +321,7 @@ static CGImageRef MakePeekFrame(PHMood mood, unsigned i, BOOL left) CF_RETURNS_R
     return image;
 }
 
-    NSArray *PHPeekFrames(PHMood mood, BOOL leftSide) {
+NSArray *PHPeekFrames(PHMood mood, BOOL leftSide) {
     static NSArray *cache[PHMoodCount][2];
     static dispatch_once_t once;
     dispatch_once(&once, ^{
@@ -341,24 +341,11 @@ static CGImageRef MakePeekFrame(PHMood mood, unsigned i, BOOL left) CF_RETURNS_R
 }
 
 void PHAnimatePeek(CALayer *cat, PHMood mood, double fps, BOOL reduceMotion, BOOL leftSide) {
-    if (!cat) return;
-    NSArray *frames = PHPeekFrames(mood, leftSide);
-    if (!frames.count) return;
-    [cat removeAnimationForKey:@"pet.frames"];
-    cat.contents = frames.firstObject;
-    if (reduceMotion) return;
-    CAKeyframeAnimation *cycle = [CAKeyframeAnimation animationWithKeyPath:@"contents"];
-    cycle.values = frames;
-    cycle.calculationMode = kCAAnimationDiscrete;
-    double rate = fps;
-    if (mood == PHMoodSleeping) rate = fps * 0.55;
-    else if (mood == PHMoodThinking) rate = fps * 0.8;
-    cycle.duration = frames.count / fmax(2., rate);
-    cycle.repeatCount = HUGE_VALF;
-    [cat addAnimation:cycle forKey:@"pet.frames"];
+    PHAnimateCharacter(cat, PHCharacterCat, mood, fps, reduceMotion,
+                       leftSide ? PHCharacterLeft : PHCharacterRight);
 }
 
-static NSUInteger FrameCount(PHMood mood) {
+NSUInteger PHFrameCountForMood(PHMood mood) {
     switch (mood) {
         case PHMoodIdle: return 8;
         case PHMoodThinking: return 6;
@@ -376,7 +363,7 @@ NSArray *PHFramesForMood(PHMood mood) {
     dispatch_once(&once, ^{
         for (NSInteger m = 0; m < PHMoodCount; m++) {
             NSMutableArray *poses = [NSMutableArray array];
-            for (NSUInteger i = 0; i < FrameCount((PHMood)m); i++) {
+            for (NSUInteger i = 0; i < PHFrameCountForMood((PHMood)m); i++) {
                 CGImageRef image = MakeFrame((PHMood)m, (unsigned)i);
                 if (image) [poses addObject:CFBridgingRelease(image)];
             }
@@ -408,22 +395,31 @@ CALayer *PHNewCatLayer(void) {
     return cat;
 }
 
-void PHAnimateCat(CALayer *cat, PHMood mood, double fps, BOOL reduceMotion) {
-    if (!cat) return;
-    NSArray *frames = PHFramesForMood(mood);
+void PHAnimateCharacter(CALayer *layer, PHCharacter character, PHMood mood, double fps,
+                        BOOL reduceMotion, PHCharacterEdge edge) {
+    if (!layer) return;
+    NSArray *frames = PHCharacterFrames(character, mood, edge);
     if (!frames.count) return;
-    [cat removeAnimationForKey:@"pet.frames"];
-    cat.contents = frames.firstObject;
-    if (reduceMotion || frames.count < 2) return;
-    CAKeyframeAnimation *cycle = [CAKeyframeAnimation animationWithKeyPath:@"contents"];
-    cycle.values = frames;
-    cycle.calculationMode = kCAAnimationDiscrete;
-    // Faster moods read better at a quicker cadence.
-    double rate = fps;
-    if (mood == PHMoodTyping) rate = fps * 1.5;
-    else if (mood == PHMoodSleeping) rate = fps * 0.55;
-    else if (mood == PHMoodThinking) rate = fps * 0.8;
-    cycle.duration = frames.count / fmax(2., rate);
-    cycle.repeatCount = HUGE_VALF;
-    [cat addAnimation:cycle forKey:@"pet.frames"];
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    [layer removeAnimationForKey:@"pet.frames"];
+    layer.contents = frames.firstObject;
+    layer.opacity = edge == PHCharacterFree ? 1.0f : 0.8f;
+    if (!reduceMotion && frames.count > 1) {
+        double rate = fps;
+        if (mood == PHMoodTyping && edge == PHCharacterFree) rate *= 1.5;
+        else if (mood == PHMoodSleeping) rate *= 0.55;
+        else if (mood == PHMoodThinking) rate *= 0.8;
+        CAKeyframeAnimation *cycle = [CAKeyframeAnimation animationWithKeyPath:@"contents"];
+        cycle.values = frames;
+        cycle.calculationMode = kCAAnimationDiscrete;
+        cycle.duration = frames.count / fmax(2., rate);
+        cycle.repeatCount = HUGE_VALF;
+        [layer addAnimation:cycle forKey:@"pet.frames"];
+    }
+    [CATransaction commit];
+}
+
+void PHAnimateCat(CALayer *layer, PHMood mood, double fps, BOOL reduceMotion) {
+    PHAnimateCharacter(layer, PHCharacterCat, mood, fps, reduceMotion, PHCharacterFree);
 }

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #import <Foundation/Foundation.h>
+#import "PHCharacter.h"
 
 typedef struct {
     double size;  // 32...144 points
@@ -21,6 +22,7 @@ FOUNDATION_EXPORT NSNotificationName const PHControlDidChangeNotification;
 @property (nonatomic, readonly) PHState state;
 @property (nonatomic, readonly, copy) NSString *statusText;
 @property (nonatomic, readonly) PHSettings settings;
+@property (nonatomic) PHCharacter character;
 @property (nonatomic, getter=isInteractive) BOOL interactive;
 - (void)start;
 - (void)stop;

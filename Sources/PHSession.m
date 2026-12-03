@@ -4,6 +4,7 @@
 #import <errno.h>
 #import <fcntl.h>
 #import <math.h>
+#import <notify.h>
 #import <poll.h>
 #import <spawn.h>
 #import <sys/file.h>
@@ -58,6 +59,23 @@ PHSettings PHMergeFields(PHSettings base, PHSettings updated, PHFields fields) {
 // Both processes use the same preferences domain. Separate keys let the helper
 // persist a drop without overwriting a slider edited concurrently by the panel.
 static CFStringRef const domain = CFSTR("com.demo.pethud");
+static CFStringRef const characterKey = CFSTR("pet.avatar");
+const char PHAppearanceChanged[] = "com.demo.pethud/appearance-changed";
+
+PHCharacter PHLoadCharacter(void) {
+    CFPreferencesAppSynchronize(domain);
+    id stored = CFBridgingRelease(CFPreferencesCopyAppValue(characterKey, domain));
+    if (![stored isKindOfClass:NSNumber.class]) return PHCharacterCat;
+    NSInteger value = [stored integerValue];
+    return value >= PHCharacterCat && value < PHCharacterCount ? (PHCharacter)value : PHCharacterCat;
+}
+
+void PHSaveCharacter(PHCharacter character) {
+    if (character < PHCharacterCat || character >= PHCharacterCount) return;
+    CFPreferencesSetAppValue(characterKey, (__bridge CFNumberRef)@(character), domain);
+    if (CFPreferencesAppSynchronize(domain)) notify_post(PHAppearanceChanged);
+}
+
 PHSettings PHLoadSettings(void) {
     CFPreferencesAppSynchronize(domain);
     CFDictionaryRef values = CFPreferencesCopyMultiple(NULL, domain, kCFPreferencesCurrentUser, kCFPreferencesAnyHost);

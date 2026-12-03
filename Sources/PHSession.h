@@ -22,6 +22,10 @@ PHSettings PHSanitize(PHSettings settings);
 PHFields PHChangedFields(PHSettings old, PHSettings updated);
 PHSettings PHMergeFields(PHSettings base, PHSettings updated, PHFields fields);
 PHSettings PHLoadSettings(void);
+// Appearance has its own preference and signal; it is not part of the socket ABI.
+extern const char PHAppearanceChanged[];
+PHCharacter PHLoadCharacter(void);
+void PHSaveCharacter(PHCharacter character);
 void PHSaveFields(PHSettings settings, PHFields fields);
 BOOL PHRequest(PHOperation operation, PHSettings settings, PHFields fields, PHReport *report);
 int PHSpawnHUD(BOOL interactive, pid_t *childPID);

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
-#import "PHCat.h"
+#import "PHCharacter.h"
+#import <notify.h>
 #import "PHPetWindow.h"
 #import "PHSession.h"
 #import <UIKit/UIKit.h>
@@ -107,6 +108,9 @@ static PHGeometry PetGeometry(PHSettings s, UIInterfaceOrientation orientation) 
     CGPoint _touchStart;
     NSTimeInterval _touchBegan;
     PHMood _animatedMood;
+    PHCharacter _character, _animatedCharacter;
+    int _appearanceToken;
+    BOOL _observingAppearance;
     BOOL _peeking, _peekLeft;
     double _animatedFPS;
 }
@@ -140,6 +144,19 @@ static PHGeometry PetGeometry(PHSettings s, UIInterfaceOrientation orientation) 
     if (interactive && ![PHPetWindow prepareApplication]) return NO;
     _orientation = UIInterfaceOrientationPortrait;
     _settings = PHLoadSettings();
+    // Register before the initial read so a selection made during startup is not lost.
+    __weak PHOverlay *appearanceOwner = self;
+    _observingAppearance = notify_register_dispatch(PHAppearanceChanged, &_appearanceToken,
+        dispatch_get_main_queue(), ^(int token) {
+            (void)token;
+            PHOverlay *overlay = appearanceOwner;
+            if (!overlay || overlay->_closed) return;
+            PHCharacter selected = PHLoadCharacter();
+            if (selected == overlay->_character) return;
+            overlay->_character = selected;
+            if (![overlay layoutPet]) CFRunLoopStop(CFRunLoopGetMain());
+        }) == NOTIFY_STATUS_OK;
+    _character = PHLoadCharacter();
     dlopen("/System/Library/PrivateFrameworks/SpringBoardServices.framework/SpringBoardServices", RTLD_LAZY | RTLD_LOCAL);
     Class cls = NSClassFromString(@"SBSAccessibilityWindowHostingController");
     if (![cls instancesRespondToSelector:@selector(registerWindowWithContextID:atLevel:)]) return NO;
@@ -263,16 +280,16 @@ static PHGeometry PetGeometry(PHSettings s, UIInterfaceOrientation orientation) 
     PHMood mood = (PHMood)(NSInteger)_settings.action;
     BOOL peek = _settings.edge > 0.5;
     BOOL peekLeft = _settings.edge < 1.5;
-    _cat.opacity = peek ? 0.8f : 1.0f;   // tucked away it sits a little softer
     if (_animatedFPS != _settings.fps || _staticPose != reduce || _animatedMood != mood ||
-        _peeking != peek || _peekLeft != peekLeft) {
+        _animatedCharacter != _character || _peeking != peek || _peekLeft != peekLeft) {
         _animatedFPS = _settings.fps;
         _staticPose = reduce;
         _animatedMood = mood;
+        _animatedCharacter = _character;
         _peeking = peek;
         _peekLeft = peekLeft;
-        if (peek) PHAnimatePeek(_cat, mood, _animatedFPS, reduce, peekLeft);
-        else PHAnimateCat(_cat, mood, _animatedFPS, reduce);
+        PHCharacterEdge edge = peek ? (peekLeft ? PHCharacterLeft : PHCharacterRight) : PHCharacterFree;
+        PHAnimateCharacter(_cat, _character, mood, _animatedFPS, reduce, edge);
     }
     [CATransaction commit];
     unsigned currentID = self.contextID;
@@ -350,6 +367,10 @@ static PHGeometry PetGeometry(PHSettings s, UIInterfaceOrientation orientation) 
 
 - (void)close {
     _closed = YES;
+    if (_observingAppearance) {
+        notify_cancel(_appearanceToken);
+        _observingAppearance = NO;
+    }
     if (activeOverlay == self) activeOverlay = nil;
     [NSNotificationCenter.defaultCenter removeObserver:self];
     [_orientationObserver setHandler:nil];

@@ -28,6 +28,7 @@
 		B20000000000000000000003 /* PHOverlay.m */ = { isa = PBXBuildFile; fileRef = B10000000000000000000003; };
 		B20000000000000000000004 /* PHSession.m */ = { isa = PBXBuildFile; fileRef = B10000000000000000000004; };
 		B20000000000000000000008 /* PHPetWindow.m */ = { isa = PBXBuildFile; fileRef = B10000000000000000000008; };
+		B2000000000000000000000A /* PHCharacter.m */ = { isa = PBXBuildFile; fileRef = B1000000000000000000000A; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -89,6 +90,8 @@
 		B10000000000000000000007 /* PHSession.h */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = PHSession.h; sourceTree = "<group>"; };
 		B10000000000000000000008 /* PHPetWindow.m */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = PHPetWindow.m; sourceTree = "<group>"; };
 		B10000000000000000000009 /* PHPetWindow.h */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = PHPetWindow.h; sourceTree = "<group>"; };
+		B1000000000000000000000A /* PHCharacter.m */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = PHCharacter.m; sourceTree = "<group>"; };
+		B1000000000000000000000B /* PHCharacter.h */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = PHCharacter.h; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -108,6 +111,8 @@
 				D99C288C2436136EDA4DDCC1 /* AppDelegate.m */,
 				3FB7FFD2905FCEBD6450E390 /* RootViewController.m */,
 				0190BCB6564CA8510CE4504E /* SceneDelegate.m */,
+				B1000000000000000000000B /* PHCharacter.h */,
+				B1000000000000000000000A /* PHCharacter.m */,
 				B10000000000000000000005 /* PHCat.h */,
 				B10000000000000000000001 /* PHCat.m */,
 				B10000000000000000000006 /* PHControl.h */,
@@ -229,6 +234,7 @@
 				619ECCE4782B7CBED16FED57,
 				10E87AA6916940585D41E4E5,
 				B20000000000000000000001 /* PHCat.m */,
+				B2000000000000000000000A /* PHCharacter.m */,
 				B20000000000000000000002 /* PHControl.m */,
 				B20000000000000000000003 /* PHOverlay.m */,
 				B20000000000000000000008 /* PHPetWindow.m */,
@@ -277,7 +283,7 @@
 				GCC_C_LANGUAGE_STANDARD = gnu17;
 				GCC_NO_COMMON_BLOCKS = YES;
 				GCC_OPTIMIZATION_LEVEL = 0;
-				GCC_PREPROCESSOR_DEFINITIONS = ( "LUROS_BUILD_ID=\"xcode\"", "LUROS_PACKAGE_ID=\"com.demo.pethud\"", "LUROS_VERSION=\"0.0.4\"", "LUROS_BOOTSTRAP_ROOTHIDE=1", "LUROS_CONFIGURATION_DEBUG=1", "DEBUG=1" );
+				GCC_PREPROCESSOR_DEFINITIONS = ( "LUROS_BUILD_ID=\"xcode\"", "LUROS_PACKAGE_ID=\"com.demo.pethud\"", "LUROS_VERSION=\"0.0.5\"", "LUROS_BOOTSTRAP_ROOTHIDE=1", "LUROS_CONFIGURATION_DEBUG=1", "DEBUG=1" );
 				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
 				ONLY_ACTIVE_ARCH = YES;
 				SDKROOT = iphoneos;
@@ -325,7 +331,7 @@
 				GCC_C_LANGUAGE_STANDARD = gnu17;
 				GCC_NO_COMMON_BLOCKS = YES;
 				GCC_OPTIMIZATION_LEVEL = 2;
-				GCC_PREPROCESSOR_DEFINITIONS = ( "LUROS_BUILD_ID=\"xcode\"", "LUROS_PACKAGE_ID=\"com.demo.pethud\"", "LUROS_VERSION=\"0.0.4\"", "LUROS_BOOTSTRAP_ROOTHIDE=1", "LUROS_CONFIGURATION_RELEASE=1" );
+				GCC_PREPROCESSOR_DEFINITIONS = ( "LUROS_BUILD_ID=\"xcode\"", "LUROS_PACKAGE_ID=\"com.demo.pethud\"", "LUROS_VERSION=\"0.0.5\"", "LUROS_BOOTSTRAP_ROOTHIDE=1", "LUROS_CONFIGURATION_RELEASE=1" );
 				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
 				SDKROOT = iphoneos;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";

@@ -78,6 +78,14 @@ static NSString *StartInstance(BOOL interactive, PHReport *report) {
     BOOL _refreshing, _applyScheduled, _applying;
 }
 @synthesize interactive = _interactive;
+@synthesize character = _character;
+
+- (void)setCharacter:(PHCharacter)character {
+    if (character < PHCharacterCat || character >= PHCharacterCount || character == _character) return;
+    _character = character;
+    dispatch_async(_io, ^{ PHSaveCharacter(character); });
+    [self changed];
+}
 
 + (PHControl *)shared {
     static PHControl *control;
@@ -89,6 +97,7 @@ static NSString *StartInstance(BOOL interactive, PHReport *report) {
 - (instancetype)init {
     if ((self = [super init])) {
         _settings = PHLoadSettings();
+        _character = PHLoadCharacter();
         NSNumber *savedMode = [NSUserDefaults.standardUserDefaults objectForKey:modeKey];
         _interactive = [savedMode isKindOfClass:NSNumber.class] ? savedMode.boolValue : YES;
         _state = PHStateStopped;

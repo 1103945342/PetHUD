@@ -5,7 +5,7 @@
 // helper process; the preview below draws the shared pixel cat locally and
 // never claims to show where the real overlay sits.
 #import "RootViewController.h"
-#import "PHCat.h"
+#import "PHCharacter.h"
 #import "PHControl.h"
 #import <QuartzCore/QuartzCore.h>
 #import <math.h>
@@ -85,6 +85,7 @@ static void PHSetLabelText(UILabel *label, NSString *text) {
 
 @property (nonatomic, strong) UIButton *resetButton;
 @property (nonatomic, strong) UIButton *moodButton;
+@property (nonatomic, strong) UIButton *characterButton;
 
 @property (nonatomic, strong) UIView *previewBox;
 @property (nonatomic, strong) UILabel *previewCaption;
@@ -192,6 +193,7 @@ static void PHSetLabelText(UILabel *label, NSString *text) {
 
     [self addStatusSection];
     [self addVisibilitySection];
+    [self addCharacterSection];
     [self addMoodSection];
     [self addAppearanceSection];
     [self addResetSection];
@@ -265,13 +267,52 @@ static void PHSetLabelText(UILabel *label, NSString *text) {
     buttonRow.distribution = UIStackViewDistributionFillEqually;
     buttonRow.spacing = 12;
 
-    self.touchMode = [[UISegmentedControl alloc] initWithItems:@[@"摸猫", @"穿透"]];
+    self.touchMode = [[UISegmentedControl alloc] initWithItems:@[@"互动", @"穿透"]];
     self.touchMode.accessibilityLabel = @"触摸方式";
     self.touchMode.accessibilityIdentifier = @"pethud.touchMode";
     [self.touchMode addTarget:self action:@selector(modeChanged:) forControlEvents:UIControlEventValueChanged];
-    self.touchMode.accessibilityHint = @"摸猫时可轻点或拖动；穿透时可操作猫下面的内容。";
+    self.touchMode.accessibilityHint = @"互动时可轻点或拖动角色。穿透时可操作浮窗下方的内容。";
     [self addSectionTitled:@"显示" views:@[ toggleRow, buttonRow ]];
     [self addSectionTitled:@"触摸方式" views:@[ self.touchMode ]];
+}
+
+- (void)addCharacterSection {
+    self.characterButton = [self actionButtonWithTitle:@"" configuration:[UIButtonConfiguration tintedButtonConfiguration]];
+    self.characterButton.showsMenuAsPrimaryAction = YES;
+    self.characterButton.accessibilityLabel = @"宠物形象";
+    self.characterButton.accessibilityIdentifier = @"pethud.character";
+    [self addSectionTitled:@"形象" views:@[self.characterButton]];
+    [self updateCharacterButton];
+}
+
+- (void)updateCharacterButton {
+    UIButton *button = self.characterButton;
+    if (!button) return;
+    PHCharacter current = self.control.character;
+    NSString *name = PHCharacterName(current);
+    UIButtonConfiguration *config = button.configuration;
+    if (button.menu && [config.title isEqualToString:name]) return;
+    config.title = name;
+    config.imagePadding = 8;
+    NSMutableArray<UIAction *> *options = [NSMutableArray arrayWithCapacity:PHCharacterCount];
+    __weak typeof(self) weakSelf = self;
+    for (PHCharacter character = PHCharacterCat; character < PHCharacterCount; character++) {
+        id frame = PHCharacterFrames(character, PHMoodIdle, PHCharacterFree).firstObject;
+        UIImage *portrait = frame ? [[UIImage imageWithCGImage:(__bridge CGImageRef)frame]
+                                      imageWithRenderingMode:UIImageRenderingModeAlwaysOriginal] : nil;
+        UIAction *option = [UIAction actionWithTitle:PHCharacterName(character) image:portrait identifier:nil
+                                             handler:^(__unused UIAction *item) {
+            weakSelf.control.character = character;
+        }];
+        if (character == current) {
+            option.state = UIMenuElementStateOn;
+            config.image = portrait;
+        }
+        [options addObject:option];
+    }
+    button.configuration = config;
+    button.accessibilityValue = name;
+    button.menu = [UIMenu menuWithTitle:@"" children:options];
 }
 
 - (void)addMoodSection {
@@ -285,7 +326,7 @@ static void PHSetLabelText(UILabel *label, NSString *text) {
     self.moodButton.showsMenuAsPrimaryAction = YES;
     self.moodButton.accessibilityIdentifier = @"pethud.mood";
     self.moodButton.accessibilityLabel = @"动作";
-    self.moodButton.accessibilityHint = @"选择猫正在做的事";
+    self.moodButton.accessibilityHint = @"选择当前角色的动作";
     [self.moodButton.heightAnchor constraintGreaterThanOrEqualToConstant:44].active = YES;
 
     [self addSectionTitled:@"动作" views:@[ self.moodButton ]];
@@ -523,8 +564,10 @@ static void PHSetLabelText(UILabel *label, NSString *text) {
     }
 
     [self updateValueLabels];
+    [self updateCharacterButton];
     [self updateMoodButton];
     [self layoutPreview];
+    [self animatePreviewForce:NO];
     [self updatePreviewAccessibility];
 
     if (self.hasReloaded && state != self.lastState) {
@@ -624,7 +667,7 @@ static void PHSetLabelText(UILabel *label, NSString *text) {
 #pragma mark - Settings
 
 - (PHSettings)settingsFromSliders {
-    PHSettings settings;
+    PHSettings settings = self.control.settings;
     settings.size = round(self.sizeSlider.value);
     settings.x = round(self.xSlider.value) / 100.0;
     settings.y = round(self.ySlider.value) / 100.0;
@@ -711,9 +754,9 @@ static void PHSetLabelText(UILabel *label, NSString *text) {
     double fps = round(self.fpsSlider.value);
     BOOL reduceMotion = UIAccessibilityIsReduceMotionEnabled();
     PHMood mood = [self selectedMood];
-    BOOL peek = self.control.settings.edge > 0.5;
-    BOOL peekLeft = self.control.settings.edge < 1.5;
-    NSInteger signature = (NSInteger)mood + (peek ? 100 : 0) + (peek && !peekLeft ? 1000 : 0);
+    PHCharacter character = self.control.character;
+    PHCharacterEdge edge = (PHCharacterEdge)(NSInteger)self.control.settings.edge;
+    NSInteger signature = (character * PHMoodCount + mood) * 3 + edge;
     if (!force && fabs(fps - self.previewFPS) < 0.5 && reduceMotion == self.previewReduceMotion &&
         signature == self.previewMood) {
         return;
@@ -721,15 +764,14 @@ static void PHSetLabelText(UILabel *label, NSString *text) {
     self.previewFPS = fps;
     self.previewReduceMotion = reduceMotion;
     self.previewMood = signature;
-    if (peek) PHAnimatePeek(self.catLayer, mood, fps, reduceMotion, peekLeft);
-    else PHAnimateCat(self.catLayer, mood, fps, reduceMotion);
+    PHAnimateCharacter(self.catLayer, character, mood, fps, reduceMotion, edge);
 }
 
 - (void)updatePreviewAccessibility {
     int size = (int)lroundf(self.sizeSlider.value);
     int fps = (int)lroundf(self.fpsSlider.value);
-    NSMutableString *value = [NSMutableString stringWithFormat:@"%@，大小 %d 点，帧率 %d 帧每秒",
-                              PHMoodName([self selectedMood]), size, fps];
+    NSMutableString *value = [NSMutableString stringWithFormat:@"%@，%@，大小 %d 点，帧率 %d 帧每秒",
+                              PHCharacterName(self.control.character), PHMoodName([self selectedMood]), size, fps];
     if (UIAccessibilityIsReduceMotionEnabled()) {
         [value appendString:@"，减弱动态效果已开启，显示静止画面"];
     }
